@@ -1,0 +1,43 @@
+# Documentação — Olympics Sim V2
+
+Ponto de entrada da documentação do projeto. Um *sports management game* de longo
+prazo, single-player e offline-first, focado em administrar um clube olímpico:
+formar atletas, planejar calendários, equilibrar finanças e acompanhar
+trajetórias que terminam em recordes e medalhas.
+
+## Estrutura
+
+- [`vision/game-vision.md`](vision/game-vision.md) — Visão do projeto: princípios,
+  escopo do MVP, modelo de atleta, fórmulas de simulação, competições, recordes,
+  economia, arquitetura recomendada e ordem de desenvolvimento.
+- [`vision/glossary.md`](vision/glossary.md) — Glossário oficial: termos e
+  nomenclatura usados em documentação, código, banco de dados e interface.
+- [`game-design/simulation.md`](game-design/simulation.md) — Núcleo de simulação
+  (Fase 1): fórmula de desempenho e motores de corrida, marca e duelo.
+
+## Estrutura planejada
+
+A visão descreve uma organização mais ampla da documentação, a ser criada
+conforme o projeto avança:
+
+```
+docs/
+├── index.md
+├── vision/
+│   ├── game-vision.md        (feito)
+│   ├── design-pillars.md
+│   └── glossary.md           (feito)
+├── game-design/              (athletes, competitions, simulation, records, ...)
+├── technical/                (architecture, database, save-system, ...)
+├── decisions/                (ADRs)
+└── balancing/                (athlete-generation, simulation-ranges, economy)
+```
+
+## Referências rápidas
+
+- **MVP**: 6 países, 4 modalidades (atletismo, natação, taekwondo, tiro com arco),
+  8–12 provas, um ciclo olímpico de 4 temporadas.
+- **Stack recomendada**: TypeScript, Vue 3, Pinia, Vite, Dexie/IndexedDB,
+  Vitest + Playwright, PWA.
+- **Arquitetura**: Domain → Application → Infrastructure → Presentation, com
+  padrão Repository (a interface nunca acessa o banco diretamente).
