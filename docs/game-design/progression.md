@@ -78,6 +78,15 @@ com o nível.
 - **Recrutamento** (`facilities.recruitment`): distribui a classe anual de jovens entre os
   clubes do país (clubes com melhor recrutamento captam mais).
 
+## Histórico de evolução
+
+Ao fim de cada temporada, um **retrato anual** (`AthleteSeasonSnapshot`, em
+`src/domain/campaign/AthleteSeasonSnapshot.ts`) guarda o estado **visível** de cada
+atleta já progredido/declinado (aptidões, atributos visíveis, idade, clube, treinador,
+potencial estimado, diretriz). Fica em `CampaignState.athleteSnapshots`, é serializado no
+save e nunca inclui atributos ocultos. A evolução entre temporadas é derivada por
+`diffSnapshots` — não altera as fórmulas de progressão.
+
 ## Novidades no Mundo
 
 `GenerateWorldService` agora cria também instalações por clube, um treinador por

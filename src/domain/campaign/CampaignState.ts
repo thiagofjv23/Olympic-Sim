@@ -1,4 +1,5 @@
 import type { Athlete } from '@/domain/athlete/Athlete';
+import type { AthleteSeasonSnapshot } from '@/domain/campaign/AthleteSeasonSnapshot';
 import type { CompetitionResult } from '@/domain/competition/CompetitionEdition';
 import type { AthleteAchievements } from '@/domain/history/Legacy';
 import type { HallOfFameEntry } from '@/domain/history/HallOfFame';
@@ -12,7 +13,7 @@ import { createGameDate, type GameDate } from '@/shared/dates/GameDate';
 import type { IdFactoryState } from '@/shared/ids/IdFactory';
 
 /** Versão do schema do CampaignState (ver `docs/implementation/campaign-integration-plan.md`). */
-export const CAMPAIGN_SCHEMA_VERSION = 3;
+export const CAMPAIGN_SCHEMA_VERSION = 4;
 
 export type SeasonPhase = 'PRE_SEASON' | 'IN_SEASON' | 'POST_SEASON';
 
@@ -251,6 +252,9 @@ export interface CampaignState {
   hallOfFame: HallOfFameEntry[];
   retiredAthletes: RetiredAthlete[];
 
+  /** Retrato anual (visível) de cada atleta ao fim de cada temporada, para a evolução. */
+  athleteSnapshots: AthleteSeasonSnapshot[];
+
   financialHistory: ClubLedger[];
 
   /** Diretrizes do jogador por atleta do seu clube (prova, treinador, competir/descansar). */
@@ -329,6 +333,7 @@ export function wrapWorldIntoCampaign(
     achievements: [],
     hallOfFame: [],
     retiredAthletes: [],
+    athleteSnapshots: [],
     financialHistory: [],
     athleteDirectives: [],
     facilityUpgrades: [],

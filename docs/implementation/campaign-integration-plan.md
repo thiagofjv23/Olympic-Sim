@@ -633,3 +633,32 @@ teste: escolha do clube, contratar/demitir/renovar/designar treinador, treinador
 progressão, prova principal, competir/descansar, melhoria de instalação com custo/duração/
 limite, e consistência + categorias do extrato) e `tests/simulation/club-management-rules.test.ts`
 (especialidade do treinador, regras de melhoria e finanças de competição).
+
+## 18. Addendum — complemento da etapa 6 (histórico de evolução por temporada)
+
+Para a campanha mostrar como cada atleta se desenvolveu ou declinou, o `CampaignState`
+(schema **v4**) passou a guardar `athleteSnapshots: AthleteSeasonSnapshot[]` — um retrato
+**visível** por atleta ao fim de cada temporada, com o estado **após a progressão/declínio**
+daquela temporada (idade, clube, treinador responsável, esporte, prova principal, aptidões,
+atributos visíveis, potencial estimado, diretriz de participação e a data do jogo).
+
+Regras atendidas: exatamente um retrato por atleta a cada encerramento de temporada; os
+retratos de atletas aposentados são **preservados** (nunca apagados); fazem parte do
+`CampaignState`, são serializados no save e restaurados no load; a migração v3→v4 acrescenta
+o campo vazio. O DTO **não** contém atributos ocultos (`truePotential`, `starFactor`,
+maturação, longevidade, ambição) — por construção, `buildAthleteSnapshot` só copia campos
+visíveis. A diferença entre temporadas é calculada por `diffSnapshots` a partir dos próprios
+retratos (nada duplicado). As fórmulas de progressão **não** mudaram.
+
+Integração: `AdvanceCampaignSeasonService` cria os retratos ao fim do avanço, a partir do
+Mundo final (atletas já progredidos, com o clube de fim de temporada) e do treinador
+efetivo de cada atleta (mesma resolução da progressão: treinador designado, senão o do
+clube). A interface expõe, no perfil do atleta (`ClubPage`), uma **seção de evolução por
+temporada** simples (sem gráfico — respeitando a etapa 9), com aptidões por temporada e a
+variação da aptidão primária derivada dos retratos (`gameStore.athleteEvolution`).
+
+Testes de aceite: `tests/integration/athlete-snapshots.test.ts` — um snapshot ao avançar
+uma temporada; cinco por atleta sobrevivente após cinco temporadas; aposentadoria não apaga
+os retratos; save/load preserva todos; a mesma seed produz retratos equivalentes; e o DTO
+não expõe atributo oculto (além de conferir treinador designado e diretriz de descanso no
+retrato).

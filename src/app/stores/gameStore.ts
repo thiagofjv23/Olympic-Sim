@@ -16,6 +16,11 @@ import type {
   FinancialTransaction,
 } from '@/domain/campaign/CampaignState';
 import { directiveFor } from '@/domain/campaign/athleteDirectives';
+import {
+  diffSnapshots,
+  type AthleteSeasonSnapshot,
+  type SnapshotDelta,
+} from '@/domain/campaign/AthleteSeasonSnapshot';
 import type { Coach } from '@/domain/coach/Coach';
 import type { Contract } from '@/domain/contract/Contract';
 import type { GameSaveMetadata } from '@/domain/save/GameSave';
@@ -187,6 +192,21 @@ export const useGameStore = defineStore('game', () => {
     return results.sort((a, b) => a.seasonNumber - b.seasonNumber);
   }
 
+  /** Retratos anuais de um atleta (evolução), da temporada mais antiga à mais recente. */
+  function athleteSnapshots(athleteId: string): AthleteSeasonSnapshot[] {
+    return state.value.athleteSnapshots
+      .filter((s) => s.athleteId === athleteId)
+      .sort((a, b) => a.season - b.season);
+  }
+
+  /** Evolução entre temporadas consecutivas de um atleta (derivada dos retratos). */
+  function athleteEvolution(athleteId: string): SnapshotDelta[] {
+    const snaps = athleteSnapshots(athleteId);
+    const deltas: SnapshotDelta[] = [];
+    for (let i = 1; i < snaps.length; i++) deltas.push(diffSnapshots(snaps[i - 1], snaps[i]));
+    return deltas;
+  }
+
   /** Informação de melhoria de cada instalação do clube do jogador. */
   const facilityUpgradeInfos = computed<FacilityUpgradeInfo[]>(() => {
     const club = playerClub.value;
@@ -301,6 +321,8 @@ export const useGameStore = defineStore('game', () => {
     athleteContract,
     coachById,
     athleteResults,
+    athleteSnapshots,
+    athleteEvolution,
     configurePersistence,
     previewClubs,
     newGame,

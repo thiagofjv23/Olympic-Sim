@@ -69,6 +69,13 @@ function setParticipation(athleteId: string, value: 'COMPETE' | 'REST'): void {
   run(() => game.setParticipation(athleteId, value));
 }
 
+/** Variação da aptidão primária de uma temporada para a anterior (derivada dos retratos). */
+function primaryTrend(athleteId: string, season: number): number | null {
+  const deltas = game.athleteEvolution(athleteId);
+  const delta = deltas.find((d) => d.toSeason === season);
+  return delta ? delta.abilities.primary : null;
+}
+
 // --- Instalações ---
 function upgrade(facility: FacilityKind): void {
   run(() => game.startFacilityUpgrade(facility));
@@ -225,7 +232,7 @@ function upgrade(facility: FacilityKind): void {
             v-if="game.athleteResults(athlete.id).length"
             class="results"
           >
-            <span class="results-title">Evolução (resultados)</span>
+            <span class="results-title">Resultados</span>
             <div
               v-for="r in game.athleteResults(athlete.id).slice(-6)"
               :key="r.editionId"
@@ -234,6 +241,37 @@ function upgrade(facility: FacilityKind): void {
               <span>T{{ r.seasonNumber + 1 }}</span>
               <span>{{ eventLabel(r.eventId) }}</span>
               <span>{{ r.position }}º{{ r.value !== undefined ? ` · ${r.value.toFixed(2)}` : '' }}</span>
+            </div>
+          </div>
+
+          <div
+            v-if="game.athleteSnapshots(athlete.id).length"
+            class="results"
+          >
+            <span class="results-title">Evolução por temporada</span>
+            <div class="evo-head evo-row">
+              <span>Temp.</span>
+              <span>Idade</span>
+              <span>Aptidões (P/S/T/Q)</span>
+              <span>Pot.</span>
+            </div>
+            <div
+              v-for="snap in game.athleteSnapshots(athlete.id).slice(-6)"
+              :key="snap.season"
+              class="evo-row"
+            >
+              <span>T{{ snap.season + 1 }}</span>
+              <span>{{ snap.age }}a</span>
+              <span>
+                {{ Math.round(snap.abilities.primary) }}/{{ Math.round(snap.abilities.secondary) }}/{{ Math.round(snap.abilities.tertiary) }}/{{ Math.round(snap.abilities.quaternary) }}
+                <span
+                  v-if="primaryTrend(athlete.id, snap.season) !== null"
+                  :class="primaryTrend(athlete.id, snap.season)! >= 0 ? 'pos' : 'neg'"
+                >
+                  ({{ primaryTrend(athlete.id, snap.season)! >= 0 ? '+' : '' }}{{ primaryTrend(athlete.id, snap.season)!.toFixed(1) }})
+                </span>
+              </span>
+              <span>{{ Math.round(snap.estimatedPotential) }}</span>
             </div>
           </div>
         </div>
@@ -566,6 +604,17 @@ function upgrade(facility: FacilityKind): void {
   display: grid;
   grid-template-columns: 2rem 1fr auto;
   gap: 0.5rem;
+}
+
+.evo-row {
+  display: grid;
+  grid-template-columns: 2.5rem 2.5rem 1fr 2rem;
+  gap: 0.4rem;
+}
+
+.evo-head {
+  font-weight: 600;
+  opacity: 0.6;
 }
 
 .coaches h2,

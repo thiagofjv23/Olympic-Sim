@@ -6,7 +6,7 @@ import type { GameSave } from '@/domain/save/GameSave';
 import type { World } from '@/domain/world/World';
 
 /** Versão atual do schema de Save. Incrementar a cada mudança incompatível. */
-export const CURRENT_SCHEMA_VERSION = 3;
+export const CURRENT_SCHEMA_VERSION = 4;
 
 /**
  * Migração de Save: transforma o payload da versão `toVersion - 1` para `toVersion`.
@@ -57,6 +57,21 @@ export const SAVE_MIGRATIONS: Readonly<Record<number, SaveMigration>> = {
         schemaVersion: 3,
         athleteDirectives: campaign.athleteDirectives ?? [],
         facilityUpgrades: campaign.facilityUpgrades ?? [],
+      },
+    };
+  },
+  // v3 → v4: histórico de evolução (retratos anuais por atleta). Começa vazio; o
+  // histórico anterior a esta versão não é reconstruído (só passa a acumular daqui).
+  4: (save) => {
+    const v3 = save as GameSave;
+    const campaign = v3.campaign as CampaignState & Partial<Pick<CampaignState, 'athleteSnapshots'>>;
+    return {
+      ...v3,
+      schemaVersion: 4,
+      campaign: {
+        ...campaign,
+        schemaVersion: 4,
+        athleteSnapshots: campaign.athleteSnapshots ?? [],
       },
     };
   },

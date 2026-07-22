@@ -16,6 +16,7 @@ import {
 } from '@/application/campaign/campaignHistory';
 import { accumulateWindowMarks } from '@/domain/campaign/qualificationMarks';
 import { coachOf, primaryEventOf } from '@/domain/campaign/athleteDirectives';
+import { buildAthleteSnapshot } from '@/domain/campaign/AthleteSeasonSnapshot';
 import {
   entryFeeFor,
   prizeMoneyFor,
@@ -231,6 +232,25 @@ export class AdvanceCampaignSeasonService {
       },
       isResting: (athleteId) => restingIds.has(athleteId),
     };
+
+    // Treinador responsável por cada atleta nesta temporada (mesma resolução da
+    // progressão): treinador designado se houver, senão o do clube (pré-avanço).
+    const clubCoachId = new Map<string, string>();
+    for (const coach of baseWorld.coaches) {
+      if (coach.clubId && !clubCoachId.has(coach.clubId)) clubCoachId.set(coach.clubId, coach.id);
+    }
+    const effectiveCoachIdByAthlete = new Map<string, string | undefined>();
+    for (const a of baseWorld.athletes) {
+      const directiveCoach = coachOf(directives, a.id);
+      effectiveCoachIdByAthlete.set(
+        a.id,
+        directiveCoach && coachById.has(directiveCoach)
+          ? directiveCoach
+          : a.clubId
+            ? clubCoachId.get(a.clubId)
+            : undefined,
+      );
+    }
     const { world: advancedWorld, report } = this.advance.execute(
       baseWorld,
       SEASON_CONFIG,
@@ -280,6 +300,22 @@ export class AdvanceCampaignSeasonService {
       playerCompetition,
     );
 
+    // Evolução: um retrato anual (visível) por atleta ao fim da temporada, com o
+    // estado já progredido/declinado. Só campos que o jogador pode conhecer.
+    const athleteSnapshots = [
+      ...state.athleteSnapshots,
+      ...finalWorld.athletes.map((athlete) =>
+        buildAthleteSnapshot(athlete, {
+          season: seasonNumber,
+          year: finalWorld.currentDate.year,
+          createdAtGameDate: finalWorld.currentDate,
+          coachId: effectiveCoachIdByAthlete.get(athlete.id),
+          primaryEventId: primaryEventOf(directives, athlete.id),
+          directive: restingIds.has(athlete.id) ? 'REST' : 'COMPETE',
+        }),
+      ),
+    ];
+
     // 15. Notificações e decisões para a temporada seguinte.
     const notifications = [
       ...state.notifications,
@@ -312,6 +348,7 @@ export class AdvanceCampaignSeasonService {
       qualificationMarks,
       olympicQualification,
       retiredAthletes: [...state.retiredAthletes, ...retiredAthletes],
+      athleteSnapshots,
       financialHistory,
       facilityUpgrades: facilityUpgrade.upgrades,
       notifications,

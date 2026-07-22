@@ -2056,6 +2056,18 @@ Nome recomendado no código:
 RetiredAthlete
 O registro do atleta não deve ser removido do banco.
 
+Retrato anual do atleta
+Registro serializável do estado **visível** de um atleta ao fim de uma temporada
+(idade, clube, treinador, aptidões, atributos visíveis, potencial estimado e diretriz
+de participação), usado para mostrar a evolução ao longo da carreira. Grava-se
+exatamente um por atleta a cada temporada; atletas aposentados conservam todos os
+anteriores. Nunca contém atributos ocultos, e a diferença entre temporadas é derivada
+dos próprios retratos (nunca armazenada em duplicidade).
+
+Nome recomendado no código:
+
+AthleteSeasonSnapshot
+
 Motivo da aposentadoria
 Fator principal registrado para o encerramento da carreira.
 
