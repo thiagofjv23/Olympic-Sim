@@ -8,19 +8,30 @@ import {
   type HistoryState,
 } from '@/application/services/RegisterCompetitionHistoryService';
 import { SimulateCompetitionService } from '@/application/services/SimulateCompetitionService';
+import {
+  OlympicGamesService,
+  type OlympicEventProgram,
+} from '@/application/services/OlympicGamesService';
 import type { CompetitionStanding } from '@/domain/competition/CompetitionEdition';
 import type { RecordEntry } from '@/domain/records/RecordEntry';
 import { RecordBook } from '@/domain/records/RecordBook';
 import { RivalryTracker } from '@/domain/rivalry/RivalryTracker';
 import type { AthleteAchievements } from '@/domain/history/Legacy';
+import type { MedalTableRow } from '@/domain/olympics/MedalTable';
+import {
+  OlympicQualificationService,
+  type QualificationCandidate,
+} from '@/domain/olympics/OlympicQualification';
 import { SeededRandomGenerator } from '@/domain/simulation/RandomGenerator';
+import { technicalStrength } from '@/domain/simulation/formulas/performance';
 import type { World } from '@/domain/world/World';
 import { DEFAULT_RETIREMENT } from '@/domain/progression/Retirement';
 import { competitionTemplateById } from '@/config/competitions/mvpCompetitions';
 import { DEFAULT_AGE_CURVE, DEFAULT_PROGRESSION } from '@/config/balance/progression';
 import { DEFAULT_ECONOMY } from '@/config/economy/economy';
 import { DEFAULT_RIVALRY } from '@/config/balance/history';
-import { eventById } from '@/config/events/mvpEvents';
+import { eventById, MVP_EVENTS } from '@/config/events/mvpEvents';
+import { olympicQualificationFor } from '@/config/olympics/olympicConfig';
 import { mvpWorldConfig } from '@/config/world/mvpWorldConfig';
 import { MVP_SPORTS } from '@/config/sports/mvpSports';
 import { IdFactory } from '@/shared/ids/IdFactory';
@@ -39,6 +50,8 @@ const advanceService = new AdvanceSeasonService();
 const entryService = new BuildEntryListService();
 const simulateService = new SimulateCompetitionService();
 const historyService = new RegisterCompetitionHistoryService();
+const qualificationService = new OlympicQualificationService();
+const olympicGamesService = new OlympicGamesService();
 
 const seed = ref(42);
 const world = shallowRef<World>(generateService.execute(mvpWorldConfig(seed.value)));
@@ -46,6 +59,10 @@ const seasonsPlayed = ref(0);
 const lastRetirements = ref(0);
 const podium = ref<CompetitionStanding[]>([]);
 const worldRecord = ref<RecordEntry | undefined>();
+const medalTable = ref<MedalTableRow[]>([]);
+
+const countryName = (countryId: string): string =>
+  world.value.countries.find((c) => c.id === countryId)?.name ?? countryId;
 
 let seasonRng = new SeededRandomGenerator(seed.value ^ 0x9e3779b9);
 let simRng = new SeededRandomGenerator(seed.value);
@@ -103,6 +120,39 @@ function advanceSeason(): void {
   runWorldChampionship();
 }
 
+/** Classifica e disputa os Jogos Olímpicos com o mundo atual. */
+function runOlympicGames(): void {
+  const continentByCountry = new Map(world.value.countries.map((c) => [c.id, c.continentId]));
+  const athletesById = new Map(world.value.athletes.map((a) => [a.id, a]));
+
+  const program: OlympicEventProgram[] = MVP_EVENTS.map((event) => {
+    const config = olympicQualificationFor(event);
+    const ranked = world.value.athletes
+      .filter((a) => a.sportId === event.sportId && a.gender === event.gender)
+      .sort(
+        (a, b) =>
+          technicalStrength(b.abilities, event.weights) -
+          technicalStrength(a.abilities, event.weights),
+      );
+    const candidates: QualificationCandidate[] = ranked.map((a, index) => ({
+      athleteId: a.id,
+      countryId: a.countryId,
+      continentId: continentByCountry.get(a.countryId) ?? 'none',
+      rankingPosition: index + 1,
+    }));
+    return { event, qualified: qualificationService.qualify(config, candidates) };
+  });
+
+  const outcome = olympicGamesService.execute(program, athletesById, simRng, {
+    season: world.value.currentDate.year,
+    achievedAt: world.value.currentDate,
+    history,
+    continentByCountry,
+  });
+  medalTable.value = outcome.medalTable;
+  worldRecord.value = history.records.getActive('WORLD', 'world', WORLD_100M);
+}
+
 const countryRows = computed(() =>
   world.value.countries
     .map((country) => ({
@@ -128,6 +178,7 @@ function regenerate(): void {
   history = newHistoryState();
   seasonsPlayed.value = 0;
   lastRetirements.value = 0;
+  medalTable.value = [];
   runWorldChampionship();
 }
 
@@ -164,6 +215,13 @@ runWorldChampionship();
         @click="advanceSeason"
       >
         Avançar temporada
+      </button>
+      <button
+        class="btn"
+        type="button"
+        @click="runOlympicGames"
+      >
+        Disputar Jogos Olímpicos
       </button>
       <button
         class="btn"
@@ -214,6 +272,34 @@ runWorldChampionship();
           <span class="place-value">{{ place.value?.toFixed(2) }} s</span>
         </li>
       </ol>
+    </section>
+
+    <section
+      v-if="medalTable.length"
+      class="medals"
+    >
+      <h2>Jogos Olímpicos — quadro de medalhas</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>País</th>
+            <th>🥇</th>
+            <th>🥈</th>
+            <th>🥉</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr
+            v-for="row in medalTable.slice(0, 6)"
+            :key="row.countryId"
+          >
+            <td>{{ countryName(row.countryId) }}</td>
+            <td>{{ row.gold }}</td>
+            <td>{{ row.silver }}</td>
+            <td>{{ row.bronze }}</td>
+          </tr>
+        </tbody>
+      </table>
     </section>
 
     <section class="countries">
@@ -329,6 +415,28 @@ runWorldChampionship();
 .place-value {
   font-variant-numeric: tabular-nums;
   opacity: 0.85;
+}
+
+.medals {
+  margin-top: 1.5rem;
+}
+
+.medals table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.medals th,
+.medals td {
+  text-align: left;
+  padding: 0.4rem 0.5rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.medals th:not(:first-child),
+.medals td:not(:first-child) {
+  text-align: center;
+  font-variant-numeric: tabular-nums;
 }
 
 .countries ul {

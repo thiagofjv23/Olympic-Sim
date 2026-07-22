@@ -24,6 +24,8 @@ trajetórias que terminam em recordes e medalhas.
   progressão por idade, treinadores, aposentadoria e finanças do clube.
 - [`game-design/history.md`](game-design/history.md) — História (Fase 6): recordes,
   rivalidades, legado e Hall da Fama.
+- [`game-design/olympics.md`](game-design/olympics.md) — Ciclo olímpico (Fase 7):
+  classificação, Jogos Olímpicos e quadro de medalhas.
 
 ## Estrutura planejada
 
