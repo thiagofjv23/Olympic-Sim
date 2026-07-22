@@ -1,5 +1,7 @@
 import type { Athlete } from '@/domain/athlete/Athlete';
 import type { Club } from '@/domain/club/Club';
+import type { Coach } from '@/domain/coach/Coach';
+import type { Contract } from '@/domain/contract/Contract';
 import type { Continent, Country } from '@/domain/country/Country';
 import type { GameDate } from '@/shared/dates/GameDate';
 
@@ -16,4 +18,6 @@ export interface World {
   countries: Country[];
   clubs: Club[];
   athletes: Athlete[];
+  coaches: Coach[];
+  contracts: Contract[];
 }

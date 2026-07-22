@@ -1,21 +1,44 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, shallowRef } from 'vue';
+import { AdvanceSeasonService, type SeasonConfig } from '@/application/services/AdvanceSeasonService';
 import { BuildEntryListService } from '@/application/services/BuildEntryListService';
 import { GenerateWorldService } from '@/application/services/GenerateWorldService';
 import { SimulateCompetitionService } from '@/application/services/SimulateCompetitionService';
 import { SeededRandomGenerator } from '@/domain/simulation/RandomGenerator';
+import type { World } from '@/domain/world/World';
+import { DEFAULT_RETIREMENT } from '@/domain/progression/Retirement';
 import { competitionTemplateById } from '@/config/competitions/mvpCompetitions';
+import { DEFAULT_AGE_CURVE, DEFAULT_PROGRESSION } from '@/config/balance/progression';
+import { DEFAULT_ECONOMY } from '@/config/economy/economy';
 import { eventById } from '@/config/events/mvpEvents';
 import { mvpWorldConfig } from '@/config/world/mvpWorldConfig';
 import { MVP_SPORTS } from '@/config/sports/mvpSports';
 
-const seed = ref(42);
-const service = new GenerateWorldService();
+const seasonConfig: SeasonConfig = {
+  ageCurve: DEFAULT_AGE_CURVE,
+  progression: DEFAULT_PROGRESSION,
+  retirement: DEFAULT_RETIREMENT,
+  economy: DEFAULT_ECONOMY,
+};
 
-const world = computed(() => service.execute(mvpWorldConfig(seed.value)));
+const generateService = new GenerateWorldService();
+const advanceService = new AdvanceSeasonService();
+
+const seed = ref(42);
+const world = shallowRef<World>(generateService.execute(mvpWorldConfig(seed.value)));
+const seasonsPlayed = ref(0);
+const lastRetirements = ref(0);
+let seasonRng = new SeededRandomGenerator(seed.value ^ 0x9e3779b9);
 
 const athleteName = (athleteId: string): string =>
   world.value.athletes.find((a) => a.id === athleteId)?.name ?? athleteId;
+
+function advanceSeason(): void {
+  const { world: next, report } = advanceService.execute(world.value, seasonConfig, seasonRng);
+  world.value = next;
+  seasonsPlayed.value += 1;
+  lastRetirements.value = report.retiredAthleteIds.length;
+}
 
 const podium = computed(() => {
   const event = eventById('100m-male');
@@ -53,6 +76,10 @@ const sportName = (sportId: string): string =>
 
 function regenerate(): void {
   seed.value = Math.floor(Math.random() * 1_000_000);
+  world.value = generateService.execute(mvpWorldConfig(seed.value));
+  seasonRng = new SeededRandomGenerator(seed.value ^ 0x9e3779b9);
+  seasonsPlayed.value = 0;
+  lastRetirements.value = 0;
 }
 </script>
 
@@ -60,12 +87,12 @@ function regenerate(): void {
   <main class="dashboard">
     <h1>Olympics Sim</h1>
     <p class="subtitle">
-      Fase 2 — Mundo mínimo gerado a partir de uma seed.
+      Mundo gerado por seed, com o loop de temporadas (desenvolvimento e aposentadorias).
     </p>
 
     <section class="stats">
       <div class="stat">
-        <span>{{ world.countries.length }}</span> países
+        <span>Ano {{ world.currentDate.year }}</span> temporada
       </div>
       <div class="stat">
         <span>{{ world.clubs.length }}</span> clubes
@@ -78,13 +105,29 @@ function regenerate(): void {
       </div>
     </section>
 
-    <button
-      class="regen"
-      type="button"
-      @click="regenerate"
+    <div class="actions">
+      <button
+        class="btn primary"
+        type="button"
+        @click="advanceSeason"
+      >
+        Avançar temporada
+      </button>
+      <button
+        class="btn"
+        type="button"
+        @click="regenerate"
+      >
+        Gerar novo mundo
+      </button>
+    </div>
+
+    <p
+      v-if="seasonsPlayed > 0"
+      class="season-note"
     >
-      Gerar novo mundo
-    </button>
+      {{ seasonsPlayed }} temporada(s) simulada(s) · {{ lastRetirements }} aposentadoria(s) na última.
+    </p>
 
     <section
       v-if="topTalent"
@@ -165,7 +208,13 @@ function regenerate(): void {
   opacity: 1;
 }
 
-.regen {
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.btn {
   border: 1px solid rgba(255, 255, 255, 0.25);
   background: transparent;
   color: inherit;
@@ -174,8 +223,23 @@ function regenerate(): void {
   cursor: pointer;
 }
 
-.regen:hover {
+.btn:hover {
   background: rgba(255, 255, 255, 0.08);
+}
+
+.btn.primary {
+  border-color: transparent;
+  background: #2e6be6;
+}
+
+.btn.primary:hover {
+  background: #295fce;
+}
+
+.season-note {
+  margin-top: 0.75rem;
+  font-size: 0.9rem;
+  opacity: 0.8;
 }
 
 .talent {

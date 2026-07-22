@@ -20,6 +20,8 @@ trajetórias que terminam em recordes e medalhas.
   rankings (Fase 3): templates, formatos, inscrições, resultados e pontuação.
 - [`technical/persistence.md`](technical/persistence.md) — Persistência e saves
   (Fase 4): Dexie/IndexedDB, repositórios, exportação/importação e migrações.
+- [`game-design/progression.md`](game-design/progression.md) — Gestão (Fase 5):
+  progressão por idade, treinadores, aposentadoria e finanças do clube.
 
 ## Estrutura planejada
 
