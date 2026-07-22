@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { AdvanceCampaignSeasonService } from '@/application/campaign/AdvanceCampaignSeasonService';
 import { createCampaign } from '@/application/campaign/createCampaign';
-import { RunSeasonService } from '@/application/campaign/RunSeasonService';
 import type { CampaignState } from '@/domain/campaign/CampaignState';
 import type { GameSave } from '@/domain/save/GameSave';
 import { CURRENT_SCHEMA_VERSION } from '@/infrastructure/persistence/migrations';
 import { exportSave, importSave } from '@/infrastructure/persistence/saveSerialization';
 
-const runner = new RunSeasonService();
+const runner = new AdvanceCampaignSeasonService();
 
 function advance(state: CampaignState, seasons: number): CampaignState {
   let current = state;

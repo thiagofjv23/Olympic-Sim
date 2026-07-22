@@ -17,9 +17,16 @@ export interface CampaignHistoryRuntime extends HistoryState {
   hallOfFame: HallOfFame;
 }
 
-/** Reconstrói os serviços de história a partir dos dados planos persistidos. */
-export function restoreHistoryRuntime(state: CampaignState): CampaignHistoryRuntime {
-  const ids = new IdFactory(state.idCounters);
+/**
+ * Reconstrói os serviços de história a partir dos dados planos persistidos.
+ *
+ * Aceita uma `IdFactory` compartilhada para que a mesma sequência de ids seja usada
+ * por história, geração de jovens e contratos na mesma temporada.
+ */
+export function restoreHistoryRuntime(
+  state: CampaignState,
+  ids: IdFactory = new IdFactory(state.idCounters),
+): CampaignHistoryRuntime {
   // Copia cada conquista: o runtime a muta em lugar (títulos/medalhas/recordes),
   // então não pode compartilhar referências com o array persistido de origem.
   const achievements = new Map<string, AthleteAchievements>(

@@ -3075,9 +3075,26 @@ Nome recomendado no código:
 SeasonState
 
 Passo de temporada
-Serviço que avança a campanha em uma temporada, dirigido por configuração (nunca por
-uma prova fixa), reconstruindo os serviços de runtime a partir do CampaignState.
+Serviço que avança a campanha em uma temporada (fluxo anual completo), coordenando os
+serviços existentes sem duplicar fórmulas e reconstruindo os serviços de runtime a
+partir do CampaignState.
 
 Nome recomendado no código:
 
-RunSeasonService
+AdvanceCampaignSeasonService
+
+Classe anual de jovens
+Conjunto de atletas jovens gerado a cada temporada e distribuído aos clubes conforme a
+infraestrutura de recrutamento.
+
+Nome recomendado no código:
+
+YouthClass
+
+Agente livre
+Pessoa sem contrato, disponível para contratação no mercado (contrato expirado sem
+renovação).
+
+Nome recomendado no código:
+
+FreeAgent

@@ -54,6 +54,14 @@ relatório: envelhece e desenvolve/declina cada atleta, processa aposentadorias
 (removendo atleta, vínculo com o clube e contrato), atualiza a reserva de cada
 clube pelo saldo e avança o calendário em um ano.
 
+## Instalações: recrutamento e recuperação
+
+- **Recrutamento** (`facilities.recruitment`): tem função real — distribui a classe
+  anual de jovens entre os clubes do país (clubes com melhor recrutamento captam mais).
+- **Recuperação** (`facilities.recovery`): **explicitamente fora do MVP**. Como não há
+  fadiga nem lesões modeladas, esta instalação ainda não produz efeito; entrará quando
+  esses sistemas existirem.
+
 ## Novidades no Mundo
 
 `GenerateWorldService` agora cria também instalações por clube, um treinador por

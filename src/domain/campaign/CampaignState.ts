@@ -2,6 +2,7 @@ import type { Athlete } from '@/domain/athlete/Athlete';
 import type { CompetitionResult } from '@/domain/competition/CompetitionEdition';
 import type { AthleteAchievements } from '@/domain/history/Legacy';
 import type { HallOfFameEntry } from '@/domain/history/HallOfFame';
+import type { QualifiedAthlete } from '@/domain/olympics/OlympicQualification';
 import type { Ranking } from '@/domain/ranking/Ranking';
 import type { RecordEntry } from '@/domain/records/RecordEntry';
 import type { Rivalry } from '@/domain/rivalry/Rivalry';
@@ -29,8 +30,10 @@ export interface RngStates {
   competition: RngSnapshot;
   /** Progressão, aposentadoria e finanças. */
   season: RngSnapshot;
-  /** Decisões da IA e mercado (ainda não dirigido nesta etapa). */
+  /** Decisões da IA, mercado e renovação/rescisão de contratos. */
   ai: RngSnapshot;
+  /** Geração da classe anual de jovens. */
+  generation: RngSnapshot;
 }
 
 export type RetirementReason = 'AGE' | 'DECLINE' | 'CHOICE';
@@ -81,6 +84,19 @@ export interface SeasonBestMark {
   higherIsBetter: boolean;
 }
 
+/** Classificados de uma prova para os Jogos Olímpicos. */
+export interface EventQualification {
+  eventId: string;
+  qualified: QualifiedAthlete[];
+  updatedAt: GameDate;
+}
+
+/** Estado da classificação olímpica do ciclo corrente. */
+export interface OlympicQualificationState {
+  cycleStartYear: number;
+  perEvent: EventQualification[];
+}
+
 /** Evento agendado do calendário (populado quando o loop for dirigido por calendário). */
 export interface CalendarEvent {
   id: string;
@@ -90,10 +106,12 @@ export interface CalendarEvent {
   processed: boolean;
 }
 
-/** Decisão pendente do jogador (populada na etapa de decisões). */
+/** Decisão pendente do jogador. */
 export interface PlayerDecision {
   id: string;
   type: string;
+  /** Id da entidade envolvida (atleta, treinador...), quando aplicável. */
+  subjectId?: string;
   deadline: GameDate;
   resolved: boolean;
 }
@@ -130,6 +148,7 @@ export interface CampaignState {
   results: CompetitionResult[];
   rankings: Ranking[];
   qualificationMarks: SeasonBestMark[];
+  olympicQualification: OlympicQualificationState;
 
   records: RecordEntry[];
   rivalries: Rivalry[];
@@ -158,6 +177,27 @@ function initialRng(seed: number, salt: number): RngSnapshot {
 }
 
 /**
+ * Infere os contadores de `IdFactory` a partir dos ids já presentes no Mundo, para
+ * que a geração posterior (jovens, contratos) continue a sequência sem colidir com
+ * os ids criados na geração inicial.
+ */
+export function inferIdCounters(world: World): IdFactoryState {
+  const counters: Record<string, number> = {};
+  const track = (id: string): void => {
+    const dash = id.lastIndexOf('-');
+    if (dash < 0) return;
+    const prefix = id.slice(0, dash);
+    const value = Number(id.slice(dash + 1));
+    if (Number.isFinite(value)) counters[prefix] = Math.max(counters[prefix] ?? 0, value);
+  };
+  world.athletes.forEach((a) => track(a.id));
+  world.clubs.forEach((c) => track(c.id));
+  world.coaches.forEach((c) => track(c.id));
+  world.contracts.forEach((c) => track(c.id));
+  return counters;
+}
+
+/**
  * Envolve um Mundo já existente num `CampaignState` novo, com históricos vazios e
  * PRNGs determinísticos derivados da seed. Função pura (não gera Mundo).
  *
@@ -183,6 +223,7 @@ export function wrapWorldIntoCampaign(
     results: [],
     rankings: [],
     qualificationMarks: [],
+    olympicQualification: { cycleStartYear: world.currentDate.year, perEvent: [] },
     records: [],
     rivalries: [],
     achievements: [],
@@ -196,7 +237,8 @@ export function wrapWorldIntoCampaign(
       competition: initialRng(seed, 0x0f0f0f0f),
       season: initialRng(seed, 0x1e1e1e1e),
       ai: initialRng(seed, 0x2d2d2d2d),
+      generation: initialRng(seed, 0x3c3c3c3c),
     },
-    idCounters: {},
+    idCounters: inferIdCounters(world),
   };
 }

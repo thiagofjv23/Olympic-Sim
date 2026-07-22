@@ -5,10 +5,9 @@
 > porque existe uma classe ou um teste unitário (ver `AI_DEVELOPMENT_RULES.md` e a
 > definição de "Concluído" abaixo).
 
-> **Status — etapa 1 (fundação do CampaignState): implementada.**
-> Ver §13 (addendum) para o que foi efetivamente integrado nesta etapa e o que
-> permanece pendente. As etapas de calendário, decisões, notificações e mercado da IA
-> continuam **não** implementadas.
+> **Status — etapas 1 (fundação do CampaignState) e 2 (fluxo anual): implementadas.**
+> Ver §13 (fundação) e §14 (fluxo anual) para o que foi integrado e o que permanece
+> pendente (interface de decisões/notificações e calendário persistido explícito).
 
 ## 0. Definição de "Concluído"
 
@@ -447,3 +446,51 @@ como coleções vazias, prontos para as próximas etapas.
 Teste de aceite: `tests/integration/campaign-persistence.test.ts` — 8 temporadas
 diretas equivalem a 4 + salvar/carregar + 4 (inclusive resultados e RNG); e
 `saveSerialization.test.ts` cobre a migração v1→v2.
+
+## 14. Addendum — etapa 2 implementada (fluxo anual completo)
+
+`AdvanceCampaignSeasonService` (`src/application/campaign/`) coordena o fluxo anual,
+reusando os serviços existentes (não duplica fórmulas). É o único ponto que a store
+chama para avançar; substituiu o antigo `RunSeasonService`.
+
+Ordem por temporada:
+
+1. **Decisões pendentes** — auto-resolvidas nesta etapa (a escolha via interface
+   fica para outra etapa; os dados existem em `pendingDecisions`).
+2-3. **Competições + história** — Mundiais de todas as provas (config), recordes,
+   conquistas e rivalidades.
+4. **Rankings** acumulados (`RankingService`).
+5. **Classificação olímpica** — atualizada na janela do ciclo (anos 2–4) a partir de
+   rankings + melhores marcas (`qualificationMarks`), gravada em `olympicQualification`.
+6. **Jogos Olímpicos** no ano 4, disputados com os **classificados** (não mais por
+   ordenação ad-hoc).
+7-8. **Progressão/declínio** e depois **contratos**: `seasonsRemaining` decrementa;
+   expirados são **renovados** ou a pessoa vira **agente livre** (nenhum contrato
+   fica com duração ≤ 0).
+9-10. **Janela de mercado** — clubes da IA contratam agentes livres
+   (`TransferMarketService`).
+11. **Finanças** — ledger por clube (`financialHistory`).
+12. **Aposentadorias** — atletas **arquivados** em `retiredAthletes` (não apagados) e
+   avaliados para o Hall da Fama.
+13. **Nova classe de jovens** — gerada anualmente e distribuída aos clubes pela
+   **infraestrutura de recrutamento** (`facilities.recruitment`).
+14. **Data/temporada/ano do ciclo** atualizados.
+15. **Notificações** (recordes, aposentadorias) e **decisões** para a temporada
+   seguinte geradas.
+
+Determinismo: quatro PRNGs nomeados (`competition`, `season`, `ai`, `generation`),
+restaurados e salvos por snapshot; uma única `IdFactory` por temporada (contadores do
+Mundo inferidos de `inferIdCounters`, para os jovens continuarem a sequência de ids).
+
+**Recuperação (facility) fora do MVP**: não há fadiga/lesão modelada, então a
+instalação de recuperação não tem efeito por ora (decisão explícita). O recrutamento,
+sim, tem função real (distribuição de jovens).
+
+Ainda pendente: interface para o jogador **ver/escolher** decisões e notificações; um
+`calendar` persistido explícito dirigindo o loop (hoje o programa de provas vem da
+config); e a unificação do harness de balanceamento (`RunCampaignService`) com este
+fluxo.
+
+Teste de aceite: `tests/integration/campaign-30-seasons.test.ts` — 30 temporadas com
+mundo sempre povoado, sem contratos negativos, clubes processáveis, Jogos exatamente
+nos anos 4/8/…/28 (índices 3,7,…,27) e reprodutível pela seed.

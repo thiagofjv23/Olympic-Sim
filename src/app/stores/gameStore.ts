@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia';
 import { computed, shallowRef } from 'vue';
+import { AdvanceCampaignSeasonService } from '@/application/campaign/AdvanceCampaignSeasonService';
 import { createCampaign } from '@/application/campaign/createCampaign';
-import { RunSeasonService } from '@/application/campaign/RunSeasonService';
 import type { SaveManager } from '@/application/services/SaveManager';
 import type { CampaignState } from '@/domain/campaign/CampaignState';
 import type { GameSaveMetadata } from '@/domain/save/GameSave';
@@ -16,7 +16,7 @@ const DEFAULT_SEED = 42;
  * injetada pelo composition root (`configurePersistence`).
  */
 export const useGameStore = defineStore('game', () => {
-  const runSeason = new RunSeasonService();
+  const advanceSeasonService = new AdvanceCampaignSeasonService();
   const state = shallowRef<CampaignState>(createCampaign(DEFAULT_SEED));
   let saveManager: SaveManager | null = null;
 
@@ -75,7 +75,7 @@ export const useGameStore = defineStore('game', () => {
   }
 
   function advanceSeason(): void {
-    state.value = runSeason.execute(state.value);
+    state.value = advanceSeasonService.execute(state.value);
   }
 
   async function saveCampaign(name?: string): Promise<void> {
