@@ -11,10 +11,51 @@ e conquistar medalhas.
 
 ## Status
 
-Fase inicial — apenas documentação de visão. Ainda não há código de aplicação.
+Fase 0 — Fundação. Scaffold da stack e da arquitetura em vigor; a simulação, o
+mundo e as competições ainda serão construídos sobre esta base.
+
+## Stack
+
+TypeScript · Vue 3 · Pinia · Vue Router · Vite · Vitest · Playwright · PWA
+(Dexie/IndexedDB entrará na fase de persistência).
+
+## Requisitos
+
+- Node.js 22+
+- npm 10+
+
+## Como rodar
+
+```bash
+npm install       # instala as dependências
+npm run dev       # servidor de desenvolvimento (Vite)
+npm run build     # typecheck + build de produção
+npm run preview   # serve o build de produção
+```
+
+## Como testar
+
+```bash
+npm run test        # testes unitários (Vitest)
+npm run test:watch  # Vitest em modo watch
+npm run typecheck   # verificação de tipos (vue-tsc)
+npm run lint        # ESLint
+npm run e2e         # testes end-to-end (Playwright)
+```
+
+## Arquitetura
+
+Camadas: **Presentation → Application → Domain → Repositories → IndexedDB/servidor**.
+A interface nunca acessa o banco diretamente. Regras e fórmulas ficam no domínio ou
+em configuração. Toda aleatoriedade passa pelo `SeededRandomGenerator` (resultados
+reproduzíveis a partir de uma seed).
+
+Estrutura de pastas em `src/` (domain, application, infrastructure, presentation,
+config, shared). Ver detalhes na documentação.
 
 ## Documentação
 
 - [`docs/index.md`](docs/index.md) — Índice da documentação.
 - [`docs/vision/game-vision.md`](docs/vision/game-vision.md) — Visão completa do projeto.
 - [`docs/vision/glossary.md`](docs/vision/glossary.md) — Glossário oficial de termos.
+- [`AI_DEVELOPMENT_RULES.md`](AI_DEVELOPMENT_RULES.md) — Regras de desenvolvimento.
