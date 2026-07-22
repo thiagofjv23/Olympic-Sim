@@ -17,6 +17,7 @@ export default defineConfig({
       'src/**/*.{test,spec}.ts',
       'tests/unit/**/*.{test,spec}.ts',
       'tests/simulation/**/*.{test,spec}.ts',
+      'tests/integration/**/*.{test,spec}.ts',
     ],
     coverage: {
       reporter: ['text', 'html'],

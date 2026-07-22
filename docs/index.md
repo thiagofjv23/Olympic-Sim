@@ -18,6 +18,8 @@ trajetórias que terminam em recordes e medalhas.
   mínimo (Fase 2): países, clubes e geração de atletas.
 - [`game-design/competitions.md`](game-design/competitions.md) — Competições e
   rankings (Fase 3): templates, formatos, inscrições, resultados e pontuação.
+- [`technical/persistence.md`](technical/persistence.md) — Persistência e saves
+  (Fase 4): Dexie/IndexedDB, repositórios, exportação/importação e migrações.
 
 ## Estrutura planejada
 
