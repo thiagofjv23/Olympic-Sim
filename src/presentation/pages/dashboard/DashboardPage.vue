@@ -3,16 +3,27 @@ import { computed, ref, shallowRef } from 'vue';
 import { AdvanceSeasonService, type SeasonConfig } from '@/application/services/AdvanceSeasonService';
 import { BuildEntryListService } from '@/application/services/BuildEntryListService';
 import { GenerateWorldService } from '@/application/services/GenerateWorldService';
+import {
+  RegisterCompetitionHistoryService,
+  type HistoryState,
+} from '@/application/services/RegisterCompetitionHistoryService';
 import { SimulateCompetitionService } from '@/application/services/SimulateCompetitionService';
+import type { CompetitionStanding } from '@/domain/competition/CompetitionEdition';
+import type { RecordEntry } from '@/domain/records/RecordEntry';
+import { RecordBook } from '@/domain/records/RecordBook';
+import { RivalryTracker } from '@/domain/rivalry/RivalryTracker';
+import type { AthleteAchievements } from '@/domain/history/Legacy';
 import { SeededRandomGenerator } from '@/domain/simulation/RandomGenerator';
 import type { World } from '@/domain/world/World';
 import { DEFAULT_RETIREMENT } from '@/domain/progression/Retirement';
 import { competitionTemplateById } from '@/config/competitions/mvpCompetitions';
 import { DEFAULT_AGE_CURVE, DEFAULT_PROGRESSION } from '@/config/balance/progression';
 import { DEFAULT_ECONOMY } from '@/config/economy/economy';
+import { DEFAULT_RIVALRY } from '@/config/balance/history';
 import { eventById } from '@/config/events/mvpEvents';
 import { mvpWorldConfig } from '@/config/world/mvpWorldConfig';
 import { MVP_SPORTS } from '@/config/sports/mvpSports';
+import { IdFactory } from '@/shared/ids/IdFactory';
 
 const seasonConfig: SeasonConfig = {
   ageCurve: DEFAULT_AGE_CURVE,
@@ -21,41 +32,76 @@ const seasonConfig: SeasonConfig = {
   economy: DEFAULT_ECONOMY,
 };
 
+const WORLD_100M = '100m-male';
+
 const generateService = new GenerateWorldService();
 const advanceService = new AdvanceSeasonService();
+const entryService = new BuildEntryListService();
+const simulateService = new SimulateCompetitionService();
+const historyService = new RegisterCompetitionHistoryService();
 
 const seed = ref(42);
 const world = shallowRef<World>(generateService.execute(mvpWorldConfig(seed.value)));
 const seasonsPlayed = ref(0);
 const lastRetirements = ref(0);
+const podium = ref<CompetitionStanding[]>([]);
+const worldRecord = ref<RecordEntry | undefined>();
+
 let seasonRng = new SeededRandomGenerator(seed.value ^ 0x9e3779b9);
+let simRng = new SeededRandomGenerator(seed.value);
+let history = newHistoryState();
+
+function newHistoryState(): HistoryState {
+  const ids = new IdFactory();
+  return {
+    records: new RecordBook(ids),
+    rivalries: new RivalryTracker(DEFAULT_RIVALRY, ids),
+    achievements: new Map<string, AthleteAchievements>(),
+  };
+}
 
 const athleteName = (athleteId: string): string =>
   world.value.athletes.find((a) => a.id === athleteId)?.name ?? athleteId;
+
+/** Simula o Mundial de 100 m da temporada atual e registra o efeito histórico. */
+function runWorldChampionship(): void {
+  const event = eventById(WORLD_100M);
+  const template = competitionTemplateById('world-championship');
+  if (!event || !template) return;
+
+  const entries = entryService.execute(world.value.athletes, event, template);
+  const byId = new Map(world.value.athletes.map((a) => [a.id, a]));
+  const result = simulateService.execute(
+    { id: `wc-${world.value.currentDate.year}`, templateId: template.id, eventId: event.id, season: 1, entries },
+    template,
+    event,
+    byId,
+    simRng,
+  );
+  historyService.execute(
+    result,
+    {
+      event,
+      level: template.level,
+      editionId: `wc-${world.value.currentDate.year}`,
+      achievedAt: world.value.currentDate,
+      athletesById: byId,
+      continentByCountry: new Map(world.value.countries.map((c) => [c.id, c.continentId])),
+    },
+    history,
+  );
+
+  podium.value = result.standings.slice(0, 3);
+  worldRecord.value = history.records.getActive('WORLD', 'world', WORLD_100M);
+}
 
 function advanceSeason(): void {
   const { world: next, report } = advanceService.execute(world.value, seasonConfig, seasonRng);
   world.value = next;
   seasonsPlayed.value += 1;
   lastRetirements.value = report.retiredAthleteIds.length;
+  runWorldChampionship();
 }
-
-const podium = computed(() => {
-  const event = eventById('100m-male');
-  const template = competitionTemplateById('world-championship');
-  if (!event || !template) return [];
-
-  const entries = new BuildEntryListService().execute(world.value.athletes, event, template);
-  const byId = new Map(world.value.athletes.map((a) => [a.id, a]));
-  const result = new SimulateCompetitionService().execute(
-    { id: 'demo', templateId: template.id, eventId: event.id, season: 1, entries },
-    template,
-    event,
-    byId,
-    new SeededRandomGenerator(seed.value),
-  );
-  return result.standings.slice(0, 3);
-});
 
 const countryRows = computed(() =>
   world.value.countries
@@ -78,9 +124,15 @@ function regenerate(): void {
   seed.value = Math.floor(Math.random() * 1_000_000);
   world.value = generateService.execute(mvpWorldConfig(seed.value));
   seasonRng = new SeededRandomGenerator(seed.value ^ 0x9e3779b9);
+  simRng = new SeededRandomGenerator(seed.value);
+  history = newHistoryState();
   seasonsPlayed.value = 0;
   lastRetirements.value = 0;
+  runWorldChampionship();
 }
+
+// Simula o primeiro Mundial já na carga inicial.
+runWorldChampionship();
 </script>
 
 <template>
@@ -146,6 +198,13 @@ function regenerate(): void {
       class="podium"
     >
       <h2>Mundial de 100 m (masculino) — pódio</h2>
+      <p
+        v-if="worldRecord"
+        class="record"
+      >
+        🌍 Recorde mundial: {{ worldRecord.value.toFixed(2) }} s —
+        {{ athleteName(worldRecord.holderAthleteId) }} (ano {{ worldRecord.achievedAt.year }})
+      </p>
       <ol>
         <li
           v-for="place in podium"
@@ -248,6 +307,12 @@ function regenerate(): void {
 
 .podium {
   margin-top: 1.5rem;
+}
+
+.record {
+  font-size: 0.9rem;
+  opacity: 0.85;
+  margin: 0.25rem 0 0.75rem;
 }
 
 .podium ol {
