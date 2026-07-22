@@ -3101,7 +3101,10 @@ FreeAgent
 
 Janela classificatória
 Período do ciclo olímpico (anos 2 a 4) em que rankings e marcas contam para a
-classificação. Fora dela, os resultados não pontuam para os Jogos.
+classificação. Fora dela, os resultados não pontuam para os Jogos. A validade de uma
+marca é verificada explicitamente pela sua data (`achievedAt`) contra as datas
+configuradas da janela, com limites inclusivos (abertura e encerramento válidos); uma
+marca melhor obtida fora da janela não substitui uma marca válida obtida dentro dela.
 
 Nome recomendado no código:
 

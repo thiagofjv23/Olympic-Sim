@@ -13,6 +13,7 @@ import {
   snapshotHistoryRuntime,
   type CampaignHistoryRuntime,
 } from '@/application/campaign/campaignHistory';
+import { accumulateWindowMarks } from '@/domain/campaign/qualificationMarks';
 import { AthleteGenerator } from '@/domain/athlete/AthleteGenerator';
 import type { Athlete, CompetitionGender } from '@/domain/athlete/Athlete';
 import type { Club } from '@/domain/club/Club';
@@ -141,8 +142,8 @@ export class AdvanceCampaignSeasonService {
       cycleYear === 1 ? emptyOlympicQualification(cycleIndex) : state.olympicQualification;
 
     if (OLYMPIC_QUALIFICATION_WINDOW.includes(cycleYear)) {
-      // As melhores marcas são acumuladas ao longo da janela (não só na temporada).
-      qualificationMarks = this.accumulateMarks(qualificationMarks, wc.marks);
+      // Melhores marcas válidas acumuladas ao longo da janela (validadas por data).
+      qualificationMarks = accumulateWindowMarks(qualificationMarks, wc.marks, window);
       const olympicRanking = this.buildOlympicRanking(allResults, allCompetitions, cycleIndex, seasonNumber);
       const perEvent = this.updateOlympicQualification(
         baseWorld,
@@ -359,19 +360,6 @@ export class AdvanceCampaignSeasonService {
     return [...best.values()];
   }
 
-  /** Mantém a melhor marca por atleta/prova ao longo da janela do ciclo. */
-  private accumulateMarks(existing: SeasonBestMark[], incoming: SeasonBestMark[]): SeasonBestMark[] {
-    const best = new Map(existing.map((m) => [`${m.athleteId}:${m.eventId}`, m]));
-    for (const mark of incoming) {
-      const key = `${mark.athleteId}:${mark.eventId}`;
-      const current = best.get(key);
-      if (!current || isBetterMark(mark.value, current.value, mark.higherIsBetter)) {
-        best.set(key, mark);
-      }
-    }
-    return [...best.values()];
-  }
-
   /** Ranking olímpico do ciclo: construído apenas com resultados da janela. */
   private buildOlympicRanking(
     results: CompetitionResult[],
@@ -403,7 +391,7 @@ export class AdvanceCampaignSeasonService {
     window: OlympicCycleWindow,
   ): EventQualification[] {
     const rankingByEvent = new Map(olympicRanking.map((r) => [r.eventId, r]));
-    const markByKey = new Map(marks.map((m) => [`${m.athleteId}:${m.eventId}`, m.value]));
+    const markByKey = new Map(marks.map((m) => [`${m.athleteId}:${m.eventId}`, m]));
 
     return MVP_EVENTS.map((event) => {
       const config = olympicQualificationFor(event, window);
@@ -413,13 +401,17 @@ export class AdvanceCampaignSeasonService {
       );
       const candidates: QualificationCandidate[] = world.athletes
         .filter((a) => a.sportId === event.sportId && a.gender === event.gender)
-        .map((a) => ({
-          athleteId: a.id,
-          countryId: a.countryId,
-          continentId: continentByCountry.get(a.countryId) ?? 'none',
-          bestMark: markByKey.get(`${a.id}:${event.id}`),
-          rankingPosition: positionByAthlete.get(a.id) ?? UNRANKED_POSITION,
-        }));
+        .map((a) => {
+          const mark = markByKey.get(`${a.id}:${event.id}`);
+          return {
+            athleteId: a.id,
+            countryId: a.countryId,
+            continentId: continentByCountry.get(a.countryId) ?? 'none',
+            bestMark: mark?.value,
+            bestMarkDate: mark?.achievedAt,
+            rankingPosition: positionByAthlete.get(a.id) ?? UNRANKED_POSITION,
+          };
+        });
 
       const qualified = this.qualification.qualify(config, candidates);
       const qualifiedIds = new Set(qualified.map((q) => q.athleteId));

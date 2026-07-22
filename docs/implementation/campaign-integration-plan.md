@@ -525,5 +525,52 @@ Teste de aceite: `tests/integration/olympic-cycle.test.ts` — ciclo completo co
 os métodos de classificação, limite por país, apenas classificados nos Jogos, um único
 Jogos por ciclo, reset no novo ciclo e notificações.
 
-Pendente: interface para o jogador **ver** classificação/notificações; unificar o
-harness de balanceamento (`RunCampaignService`) com o fluxo anual.
+Pendente: interface para o jogador **ver** classificação/notificações.
+
+## 16. Addendum — etapa 4 (harness unificado e janela classificatória explícita)
+
+### 16.1. `RunCampaignService` unificado ao fluxo canônico
+
+`RunCampaignService` deixou de ter lógica olímpica própria (não existe mais a ordenação
+antiga baseada só em `technicalStrength` por país nem qualquer duplicação de classificação,
+disputa dos Jogos, limite por país, notificações ou abertura de ciclo). O harness agora
+**apenas repete o avanço canônico** `AdvanceCampaignSeasonService.execute` por N temporadas
+e deriva as métricas de balanceamento do **estado final** (`recordBreaks = records.length`,
+`retirements = retiredAthletes.length`, medalhas via `buildMedalTable` dos resultados
+olímpicos, idade dos campeões mundiais capturada por temporada). Classificação, limite por
+país, disputa dos Jogos, notificações e novo ciclo passam pelos **mesmos serviços** do fluxo
+normal.
+
+Consequência: para a **mesma seed e mesmo estado inicial**, o harness e o fluxo normal
+produzem `CampaignState` **idêntico** — mesmos classificados, resultados, medalhas,
+notificações e estado final. `BalanceAnalyzer` consome a nova API `{ seed, seasons }` →
+`{ campaign, stats }`.
+
+Teste de aceite: `tests/simulation/campaign-balance.test.ts` — *"o harness produz estado
+idêntico ao fluxo normal (4 avanços)"* compara, por igualdade profunda, 4 avanços pelo
+fluxo normal contra 4 temporadas pelo harness (`olympicQualification`, `results`,
+`notifications` e o `CampaignState` inteiro).
+
+### 16.2. Validação explícita da janela classificatória
+
+A classificação passou a validar **explicitamente** `SeasonBestMark.achievedAt` contra as
+datas configuradas da janela olímpica (as datas da config são a **fonte única** da janela),
+em vez de confiar apenas no fato de as marcas serem acumuladas durante a janela. Há dupla
+garantia:
+
+- `accumulateWindowMarks` (`src/domain/campaign/qualificationMarks.ts`) descarta marcas
+  fora da janela ao acumular — uma marca **melhor obtida fora da janela nunca substitui**
+  uma marca válida obtida dentro dela.
+- `OlympicQualificationService.qualify` valida `bestMarkDate` via
+  `markWithinQualificationWindow(markDate, config)` na fase de **índice**: marca sem data,
+  antes da abertura ou depois do encerramento não cumpre o índice.
+
+Limites (inclusivos): marca **exatamente na abertura** → válida; **exatamente no
+encerramento** → válida; **anterior à abertura** → inválida; **posterior ao encerramento**
+→ inválida. Sem janela na config, mantém-se o comportamento anterior (sempre válida),
+preservando os testes existentes.
+
+Testes de aceite: `tests/simulation/qualification-marks.test.ts` (limites da janela e
+não-substituição por marca melhor fora dela) e `tests/simulation/olympic-qualification.test.ts`
+(`markWithinQualificationWindow` nos quatro limites + `qualify` classificando só quando a
+marca está dentro da janela).

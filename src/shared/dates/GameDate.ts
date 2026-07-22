@@ -43,6 +43,11 @@ export function compareGameDate(a: GameDate, b: GameDate): number {
   return toOrdinal(a) - toOrdinal(b);
 }
 
+/** `date` está dentro do intervalo fechado [start, end] (limites inclusivos). */
+export function isDateWithin(date: GameDate, start: GameDate, end: GameDate): boolean {
+  return compareGameDate(date, start) >= 0 && compareGameDate(date, end) <= 0;
+}
+
 /** Nova data resultante de somar `days` dias (pode ser negativo). */
 export function addDays(date: GameDate, days: number): GameDate {
   let remaining = toOrdinal(date) + days;

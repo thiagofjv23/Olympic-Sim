@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   OlympicQualificationService,
+  markWithinQualificationWindow,
   meetsStandard,
   type OlympicQualificationConfig,
   type QualificationCandidate,
 } from '@/domain/olympics/OlympicQualification';
+import { createGameDate } from '@/shared/dates/GameDate';
 
 const config: OlympicQualificationConfig = {
   eventId: '100m-male',
@@ -33,6 +35,78 @@ describe('meetsStandard', () => {
     expect(meetsStandard(10.1, 10.0, false)).toBe(false);
     expect(meetsStandard(8.5, 8.0, true)).toBe(true); // marca maior cumpre
     expect(meetsStandard(undefined, 10, false)).toBe(false);
+  });
+});
+
+describe('markWithinQualificationWindow (janela classificatória)', () => {
+  const windowConfig = {
+    qualificationStartDate: createGameDate(2, 1, 1),
+    qualificationEndDate: createGameDate(4, 12, 31),
+  };
+
+  it('aceita marca exatamente na abertura da janela', () => {
+    expect(markWithinQualificationWindow(createGameDate(2, 1, 1), windowConfig)).toBe(true);
+  });
+
+  it('aceita marca exatamente no encerramento da janela', () => {
+    expect(markWithinQualificationWindow(createGameDate(4, 12, 31), windowConfig)).toBe(true);
+  });
+
+  it('rejeita marca anterior à abertura', () => {
+    expect(markWithinQualificationWindow(createGameDate(1, 12, 31), windowConfig)).toBe(false);
+  });
+
+  it('rejeita marca posterior ao encerramento', () => {
+    expect(markWithinQualificationWindow(createGameDate(5, 1, 1), windowConfig)).toBe(false);
+  });
+
+  it('rejeita quando a janela existe mas a marca não tem data', () => {
+    expect(markWithinQualificationWindow(undefined, windowConfig)).toBe(false);
+  });
+
+  it('mantém comportamento retrocompatível sem janela configurada', () => {
+    expect(markWithinQualificationWindow(undefined, {})).toBe(true);
+    expect(markWithinQualificationWindow(createGameDate(99, 6, 1), {})).toBe(true);
+  });
+});
+
+describe('OlympicQualificationService — validação explícita da janela no índice', () => {
+  const service = new OlympicQualificationService();
+  const windowed: OlympicQualificationConfig = {
+    ...config,
+    standardSlots: 1,
+    rankingSlots: 0,
+    continentalSlots: 0,
+    universalitySlots: 0,
+    qualificationStartDate: createGameDate(2, 1, 1),
+    qualificationEndDate: createGameDate(4, 12, 31),
+  };
+
+  it('classifica por índice quando a marca está dentro da janela', () => {
+    const inWindow: QualificationCandidate = {
+      athleteId: 'a',
+      countryId: 'BRA',
+      continentId: 'america',
+      rankingPosition: 1,
+      bestMark: 9.5,
+      bestMarkDate: createGameDate(3, 6, 1),
+    };
+    const qualified = service.qualify(windowed, [inWindow]);
+    expect(qualified.map((q) => q.athleteId)).toEqual(['a']);
+    expect(qualified[0]?.method).toBe('STANDARD');
+  });
+
+  it('não classifica por índice quando a marca (melhor) está fora da janela', () => {
+    const outOfWindow: QualificationCandidate = {
+      athleteId: 'a',
+      countryId: 'BRA',
+      continentId: 'america',
+      rankingPosition: 1,
+      bestMark: 9.0, // marca ainda melhor, mas fora da janela
+      bestMarkDate: createGameDate(1, 6, 1),
+    };
+    const qualified = service.qualify(windowed, [outOfWindow]);
+    expect(qualified).toHaveLength(0);
   });
 });
 
