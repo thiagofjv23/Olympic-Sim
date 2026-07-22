@@ -14,6 +14,7 @@
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write \"src/**/*.{ts,vue}\" \"tests/**/*.ts\"",
+    "analyze": "vite-node scripts/analyze-balance.ts",
     "e2e": "playwright test"
   },
   "dependencies": {

@@ -26,6 +26,8 @@ trajetórias que terminam em recordes e medalhas.
   rivalidades, legado e Hall da Fama.
 - [`game-design/olympics.md`](game-design/olympics.md) — Ciclo olímpico (Fase 7):
   classificação, Jogos Olímpicos e quadro de medalhas.
+- [`balancing/analysis.md`](balancing/analysis.md) — IA, mercado e balanceamento
+  (Fase 8): valor de mercado, IA de clubes, campanhas e simulações massivas.
 
 ## Estrutura planejada
 
