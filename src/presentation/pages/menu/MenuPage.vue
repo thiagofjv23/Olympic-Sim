@@ -1,9 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue';
 import { useGameStore } from '@/app/stores/gameStore';
-import { SaveManager } from '@/application/services/SaveManager';
-import { DexieSaveRepository } from '@/infrastructure/database/repositories/DexieSaveRepository';
-import { GameDatabase } from '@/infrastructure/database/GameDatabase';
 import type { GameSaveMetadata } from '@/domain/save/GameSave';
 
 const game = useGameStore();
@@ -11,11 +8,9 @@ const seedInput = ref(game.seed);
 const saves = ref<GameSaveMetadata[]>([]);
 const status = ref('');
 
-const manager = new SaveManager(new DexieSaveRepository(new GameDatabase()));
-
 async function refreshSaves(): Promise<void> {
   try {
-    saves.value = await manager.list();
+    saves.value = await game.listSaves();
   } catch {
     status.value = 'Não foi possível listar os saves.';
   }
@@ -32,25 +27,22 @@ function randomGame(): void {
 }
 
 async function saveGame(): Promise<void> {
-  const save = manager.createSave(
-    `Temporada ${game.world.currentDate.year} — seed #${game.seed}`,
-    game.world,
-    game.playerClubId,
-  );
-  await manager.persist(save);
-  status.value = 'Campanha salva.';
-  await refreshSaves();
+  try {
+    await game.saveCampaign(`Temporada ${game.currentYear} — seed #${game.seed}`);
+    status.value = 'Campanha salva.';
+    await refreshSaves();
+  } catch {
+    status.value = 'Não foi possível salvar.';
+  }
 }
 
 async function loadGame(id: string): Promise<void> {
-  const save = await manager.load(id);
-  if (!save) return;
-  game.loadWorld(save.world, save.playerClubId, save.seed);
-  status.value = `Campanha "${save.name}" carregada.`;
+  const ok = await game.loadCampaign(id);
+  status.value = ok ? 'Campanha carregada.' : 'Não foi possível carregar.';
 }
 
 async function removeSave(id: string): Promise<void> {
-  await manager.remove(id);
+  await game.deleteSave(id);
   await refreshSaves();
 }
 

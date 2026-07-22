@@ -1,10 +1,9 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { SaveManager, type SaveManagerClock } from '@/application/services/SaveManager';
-import { GenerateWorldService } from '@/application/services/GenerateWorldService';
+import { createCampaign } from '@/application/campaign/createCampaign';
 import { DexieSaveRepository } from '@/infrastructure/database/repositories/DexieSaveRepository';
 import { GameDatabase } from '@/infrastructure/database/GameDatabase';
-import { mvpWorldConfig } from '@/config/world/mvpWorldConfig';
 
 /** Relógio determinístico para timestamps e ids previsíveis nos testes. */
 function fixedClock(): SaveManagerClock {
@@ -28,43 +27,39 @@ afterEach(async () => {
   db.close();
 });
 
-function newWorld(seed = 1) {
-  return new GenerateWorldService().execute(mvpWorldConfig(seed));
-}
-
 describe('DexieSaveRepository + SaveManager', () => {
-  it('persiste e carrega um Save preservando o Mundo', async () => {
-    const world = newWorld(5);
-    const save = await manager.persist(manager.createSave('Campanha', world, world.clubs[0].id));
+  it('persiste e carrega um Save preservando a campanha inteira', async () => {
+    const campaign = createCampaign(5, 'Campanha');
+    const save = await manager.persist(manager.createSave('Campanha', campaign));
 
     const loaded = await manager.load(save.id);
     expect(loaded).toBeDefined();
-    expect(loaded!.world.athletes).toHaveLength(world.athletes.length);
-    expect(loaded!.playerClubId).toBe(world.clubs[0].id);
+    expect(loaded!.campaign.world.athletes).toHaveLength(campaign.world.athletes.length);
+    expect(loaded!.campaign.playerClubId).toBe(campaign.playerClubId);
+    expect(loaded!.campaign.rng).toEqual(campaign.rng);
   });
 
-  it('lista metadados sem exigir carregar o Mundo inteiro', async () => {
-    const world = newWorld(2);
-    await manager.persist(manager.createSave('Minha Campanha', world, world.clubs[0].id));
+  it('lista metadados sem exigir carregar a campanha inteira', async () => {
+    const campaign = createCampaign(2, 'Minha Campanha');
+    await manager.persist(manager.createSave('Minha Campanha', campaign));
 
     const list = await manager.list();
     expect(list).toHaveLength(1);
     expect(list[0].name).toBe('Minha Campanha');
-    expect(list[0].currentDate).toEqual(world.currentDate);
-    // Metadados não carregam a lista de atletas.
-    expect(list[0]).not.toHaveProperty('world');
+    expect(list[0].currentDate).toEqual(campaign.world.currentDate);
+    // Metadados não carregam o mundo/campanha.
+    expect(list[0]).not.toHaveProperty('campaign');
   });
 
   it('remove um Save', async () => {
-    const world = newWorld();
-    const save = await manager.persist(manager.createSave('X', world, world.clubs[0].id));
+    const save = await manager.persist(manager.createSave('X', createCampaign(1)));
     await manager.remove(save.id);
     expect(await manager.load(save.id)).toBeUndefined();
   });
 
   it('faz round-trip via exportação e importação para outro banco', async () => {
-    const world = newWorld(8);
-    const save = await manager.persist(manager.createSave('Export', world, world.clubs[0].id));
+    const campaign = createCampaign(8, 'Export');
+    const save = await manager.persist(manager.createSave('Export', campaign));
     const json = manager.export(save);
 
     const otherDb = new GameDatabase(`test-${Math.random().toString(36).slice(2)}`);
@@ -73,7 +68,7 @@ describe('DexieSaveRepository + SaveManager', () => {
     await otherManager.persist(imported);
 
     const reloaded = await otherManager.load(imported.id);
-    expect(reloaded!.world.athletes).toHaveLength(world.athletes.length);
+    expect(reloaded!.campaign.world.athletes).toHaveLength(campaign.world.athletes.length);
     await otherDb.delete();
     otherDb.close();
   });

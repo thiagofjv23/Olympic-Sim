@@ -25,6 +25,9 @@ export interface SeasonConfig {
 
 export interface ClubSeasonFinances {
   clubId: string;
+  sponsorship: number;
+  payroll: number;
+  maintenance: number;
   net: number;
   balanceAfter: number;
 }
@@ -32,6 +35,8 @@ export interface ClubSeasonFinances {
 export interface SeasonReport {
   year: number;
   retiredAthleteIds: string[];
+  /** Snapshots (já envelhecidos) dos atletas aposentados nesta temporada. */
+  retiredAthletes: Athlete[];
   clubFinances: ClubSeasonFinances[];
 }
 
@@ -52,6 +57,7 @@ export class AdvanceSeasonService {
 
     const survivors: Athlete[] = [];
     const retiredAthleteIds: string[] = [];
+    const retiredAthletes: Athlete[] = [];
 
     for (const athlete of world.athletes) {
       const aged: Athlete = { ...athlete, age: athlete.age + 1 };
@@ -70,6 +76,7 @@ export class AdvanceSeasonService {
 
       if (decidesToRetire(progressed, config.ageCurve, config.retirement, rng)) {
         retiredAthleteIds.push(progressed.id);
+        retiredAthletes.push(progressed);
       } else {
         survivors.push(progressed);
       }
@@ -95,6 +102,7 @@ export class AdvanceSeasonService {
       report: {
         year: world.currentDate.year,
         retiredAthleteIds,
+        retiredAthletes,
         clubFinances,
       },
     };
@@ -120,7 +128,14 @@ export class AdvanceSeasonService {
     const updatedClubs = clubs.map((club) => {
       const finances = computeSeasonFinances(club, contracts, economy);
       const balanceAfter = club.financialReserve + finances.net;
-      clubFinances.push({ clubId: club.id, net: finances.net, balanceAfter });
+      clubFinances.push({
+        clubId: club.id,
+        sponsorship: finances.sponsorship,
+        payroll: finances.payroll,
+        maintenance: finances.maintenance,
+        net: finances.net,
+        balanceAfter,
+      });
       return {
         ...club,
         financialReserve: balanceAfter,

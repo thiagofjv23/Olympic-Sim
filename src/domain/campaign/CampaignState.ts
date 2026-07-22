@@ -1,0 +1,202 @@
+import type { Athlete } from '@/domain/athlete/Athlete';
+import type { CompetitionResult } from '@/domain/competition/CompetitionEdition';
+import type { AthleteAchievements } from '@/domain/history/Legacy';
+import type { HallOfFameEntry } from '@/domain/history/HallOfFame';
+import type { Ranking } from '@/domain/ranking/Ranking';
+import type { RecordEntry } from '@/domain/records/RecordEntry';
+import type { Rivalry } from '@/domain/rivalry/Rivalry';
+import { SeededRandomGenerator, type RngSnapshot } from '@/domain/simulation/RandomGenerator';
+import type { World } from '@/domain/world/World';
+import type { GameDate } from '@/shared/dates/GameDate';
+import type { IdFactoryState } from '@/shared/ids/IdFactory';
+
+/** Versão do schema do CampaignState (ver `docs/implementation/campaign-integration-plan.md`). */
+export const CAMPAIGN_SCHEMA_VERSION = 2;
+
+export type SeasonPhase = 'PRE_SEASON' | 'IN_SEASON' | 'POST_SEASON';
+
+export interface SeasonState {
+  /** Ano-calendário do jogo (espelha `world.currentDate.year`). */
+  year: number;
+  /** Temporadas completas jogadas desde o início da campanha. */
+  seasonNumber: number;
+  phase: SeasonPhase;
+}
+
+/** Estado serializável de todos os PRNGs nomeados da campanha. */
+export interface RngStates {
+  /** Simulação de provas e Jogos. */
+  competition: RngSnapshot;
+  /** Progressão, aposentadoria e finanças. */
+  season: RngSnapshot;
+  /** Decisões da IA e mercado (ainda não dirigido nesta etapa). */
+  ai: RngSnapshot;
+}
+
+export type RetirementReason = 'AGE' | 'DECLINE' | 'CHOICE';
+
+/** Atleta aposentado: snapshot no momento da aposentadoria (ver glossário: RetiredAthlete). */
+export interface RetiredAthlete {
+  athlete: Athlete;
+  reason: RetirementReason;
+  retiredAt: GameDate;
+  legacyScore: number;
+}
+
+export type FinancialCategory =
+  | 'SPONSORSHIP'
+  | 'PAYROLL'
+  | 'MAINTENANCE'
+  | 'PRIZE_MONEY'
+  | 'TRANSFER';
+
+export interface FinancialTransaction {
+  seasonNumber: number;
+  category: FinancialCategory;
+  /** Positivo = receita, negativo = despesa. */
+  amount: number;
+  date: GameDate;
+}
+
+export interface ClubLedger {
+  clubId: string;
+  transactions: FinancialTransaction[];
+}
+
+/** Metadados de uma edição de competição disputada na campanha. */
+export interface CompetitionEditionRecord {
+  editionId: string;
+  templateId: string;
+  eventId: string;
+  seasonNumber: number;
+  date: GameDate;
+}
+
+/** Melhor marca classificatória de um atleta em uma prova numa temporada. */
+export interface SeasonBestMark {
+  athleteId: string;
+  eventId: string;
+  seasonNumber: number;
+  value: number;
+  higherIsBetter: boolean;
+}
+
+/** Evento agendado do calendário (populado quando o loop for dirigido por calendário). */
+export interface CalendarEvent {
+  id: string;
+  date: GameDate;
+  templateId: string;
+  eventId: string;
+  processed: boolean;
+}
+
+/** Decisão pendente do jogador (populada na etapa de decisões). */
+export interface PlayerDecision {
+  id: string;
+  type: string;
+  deadline: GameDate;
+  resolved: boolean;
+}
+
+/** Notificação para o jogador (populada na etapa de notificações). */
+export interface NotificationEntry {
+  id: string;
+  date: GameDate;
+  kind: string;
+  message: string;
+  read: boolean;
+}
+
+/**
+ * Estado completo e serializável de uma campanha (ver documento canônico).
+ *
+ * Nada aqui pode ser instância de classe, `Map` ou `Set`: os serviços de runtime
+ * (`RecordBook`, `RivalryTracker`, `HallOfFame`, PRNGs) são reconstruídos a partir
+ * destes dados planos e escritos de volta. A interface e o save só tocam este objeto.
+ */
+export interface CampaignState {
+  schemaVersion: number;
+  campaignId: string;
+  name: string;
+  seed: number;
+
+  world: World;
+  playerClubId: string;
+
+  season: SeasonState;
+  olympicCycleYear: number; // 1..4
+
+  competitions: CompetitionEditionRecord[];
+  results: CompetitionResult[];
+  rankings: Ranking[];
+  qualificationMarks: SeasonBestMark[];
+
+  records: RecordEntry[];
+  rivalries: Rivalry[];
+  achievements: AthleteAchievements[];
+  hallOfFame: HallOfFameEntry[];
+  retiredAthletes: RetiredAthlete[];
+
+  financialHistory: ClubLedger[];
+
+  calendar: CalendarEvent[];
+  pendingDecisions: PlayerDecision[];
+  notifications: NotificationEntry[];
+
+  rng: RngStates;
+  idCounters: IdFactoryState;
+}
+
+/** Posição do ano no ciclo olímpico (1..4) para um número de temporada 0-based. */
+export function olympicCycleYearFor(seasonNumber: number): number {
+  return (seasonNumber % 4) + 1;
+}
+
+/** Snapshot inicial de um PRNG, derivado da seed e de um sal por stream. */
+function initialRng(seed: number, salt: number): RngSnapshot {
+  return new SeededRandomGenerator((seed ^ salt) >>> 0).snapshot();
+}
+
+/**
+ * Envolve um Mundo já existente num `CampaignState` novo, com históricos vazios e
+ * PRNGs determinísticos derivados da seed. Função pura (não gera Mundo).
+ *
+ * Usada tanto na criação de campanha quanto na migração de saves antigos.
+ */
+export function wrapWorldIntoCampaign(
+  world: World,
+  playerClubId: string,
+  seed: number,
+  name: string,
+): CampaignState {
+  const seasonNumber = Math.max(0, world.currentDate.year - 1);
+  return {
+    schemaVersion: CAMPAIGN_SCHEMA_VERSION,
+    campaignId: `campaign-${seed}`,
+    name,
+    seed,
+    world,
+    playerClubId,
+    season: { year: world.currentDate.year, seasonNumber, phase: 'PRE_SEASON' },
+    olympicCycleYear: olympicCycleYearFor(seasonNumber),
+    competitions: [],
+    results: [],
+    rankings: [],
+    qualificationMarks: [],
+    records: [],
+    rivalries: [],
+    achievements: [],
+    hallOfFame: [],
+    retiredAthletes: [],
+    financialHistory: [],
+    calendar: [],
+    pendingDecisions: [],
+    notifications: [],
+    rng: {
+      competition: initialRng(seed, 0x0f0f0f0f),
+      season: initialRng(seed, 0x1e1e1e1e),
+      ai: initialRng(seed, 0x2d2d2d2d),
+    },
+    idCounters: {},
+  };
+}

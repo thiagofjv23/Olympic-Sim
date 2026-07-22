@@ -43,6 +43,24 @@ export class RecordBook {
 
   constructor(private readonly ids: IdFactory) {}
 
+  /**
+   * Reconstrói um livro de recordes a partir de registros persistidos, restaurando
+   * o índice dos recordes ativos.
+   */
+  static fromEntries(entries: readonly RecordEntry[], ids: IdFactory): RecordBook {
+    const book = new RecordBook(ids);
+    for (const entry of entries) {
+      // Copia para que o runtime seja dono dos objetos: mutações de supersessão
+      // (`isActive = false`) nunca alteram o array persistido de origem.
+      const copy = { ...entry };
+      book.entries.push(copy);
+      if (copy.isActive) {
+        book.activeByKey.set(`${copy.scopeType}:${copy.scopeId}:${copy.eventId}`, copy);
+      }
+    }
+    return book;
+  }
+
   /** Confronta uma performance com todos os escopos e registra as quebras. */
   registerPerformance(input: PerformanceRecordInput): RecordBreak[] {
     const scopeIds: Record<RecordScopeType, string> = {
@@ -77,7 +95,9 @@ export class RecordBook {
         unit: input.unit,
         achievedAt: input.achievedAt,
         competitionEditionId: input.competitionEditionId,
-        previousRecordId: current?.id,
+        // Só inclui a chave quando há recorde anterior, para não introduzir um
+        // `undefined` que a serialização JSON descartaria (quebrando a igualdade).
+        ...(current ? { previousRecordId: current.id } : {}),
         isActive: true,
       };
       this.entries.push(record);

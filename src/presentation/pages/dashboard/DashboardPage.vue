@@ -1,20 +1,36 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useGameStore } from '@/app/stores/gameStore';
+import { eventById } from '@/config/events/mvpEvents';
+import { MVP_SPORTS } from '@/config/sports/mvpSports';
 
 const game = useGameStore();
 
 const athleteName = (athleteId: string): string =>
   game.world.athletes.find((a) => a.id === athleteId)?.name ?? athleteId;
 
-const year = computed(() => game.world.currentDate.year);
+const eventLabel = (eventId: string): string => {
+  const event = eventById(eventId);
+  if (!event) return eventId;
+  const sport = MVP_SPORTS.find((s) => s.id === event.sportId)?.name ?? event.sportId;
+  const gender = event.gender === 'MALE' ? 'M' : 'F';
+  return `${sport} · ${event.disciplineId} (${gender})`;
+};
+
+// Pódio (top 1) de cada resultado da última temporada, no máximo alguns.
+const highlights = computed(() =>
+  game.latestResults.slice(0, 6).map((result) => ({
+    eventId: result.eventId,
+    winner: result.standings[0],
+  })),
+);
 </script>
 
 <template>
   <section>
     <h1>Olympics Sim</h1>
     <p class="subtitle">
-      Temporada {{ year }} · seed #{{ game.seed }}
+      Temporada {{ game.currentYear }} · ano {{ game.olympicCycleYear }} do ciclo · seed #{{ game.seed }}
     </p>
 
     <div class="stats">
@@ -22,10 +38,10 @@ const year = computed(() => game.world.currentDate.year);
         <span>{{ game.world.athletes.length }}</span> atletas
       </div>
       <div class="stat">
-        <span>{{ game.world.clubs.length }}</span> clubes
+        <span>{{ game.seasonsPlayed }}</span> temporadas
       </div>
       <div class="stat">
-        <span>{{ game.seasonsPlayed }}</span> temporadas
+        <span>{{ game.activeWorldRecords.length }}</span> recordes mundiais
       </div>
     </div>
 
@@ -44,26 +60,19 @@ const year = computed(() => game.world.currentDate.year);
     </p>
 
     <section
-      v-if="game.podium.length"
+      v-if="highlights.length"
       class="card"
     >
-      <h2>Mundial de 100 m — pódio</h2>
-      <p
-        v-if="game.worldRecord"
-        class="record"
-      >
-        🌍 Recorde mundial: {{ game.worldRecord.value.toFixed(2) }} s —
-        {{ athleteName(game.worldRecord.holderAthleteId) }} (ano {{ game.worldRecord.achievedAt.year }})
-      </p>
-      <ol>
+      <h2>Campeões da última temporada</h2>
+      <ul>
         <li
-          v-for="place in game.podium"
-          :key="place.athleteId"
+          v-for="item in highlights"
+          :key="item.eventId"
         >
-          <span>{{ athleteName(place.athleteId) }} ({{ place.countryId }})</span>
-          <span class="value">{{ place.value?.toFixed(2) }} s</span>
+          <span class="ev">{{ eventLabel(item.eventId) }}</span>
+          <span class="who">{{ athleteName(item.winner.athleteId) }} ({{ item.winner.countryId }})</span>
         </li>
-      </ol>
+      </ul>
     </section>
   </section>
 </template>
@@ -124,24 +133,21 @@ const year = computed(() => game.world.currentDate.year);
   padding: 1rem;
 }
 
-.record {
-  font-size: 0.85rem;
-  opacity: 0.85;
-}
-
-.card ol {
-  padding-left: 1.2rem;
+.card ul {
+  list-style: none;
+  padding: 0;
   margin: 0.5rem 0 0;
 }
 
 .card li {
   display: flex;
   justify-content: space-between;
+  gap: 1rem;
   padding: 0.3rem 0;
+  font-size: 0.9rem;
 }
 
-.value {
-  font-variant-numeric: tabular-nums;
-  opacity: 0.85;
+.ev {
+  opacity: 0.75;
 }
 </style>

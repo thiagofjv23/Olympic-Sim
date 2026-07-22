@@ -42,13 +42,7 @@ function toggle(id: string): void {
         @click="toggle(athlete.id)"
       >
         <div class="head">
-          <span class="name">
-            {{ athlete.name }}
-            <span
-              v-if="athlete.hidden.starFactor >= 60"
-              title="Talento geracional"
-            >⭐</span>
-          </span>
+          <span class="name">{{ athlete.name }}</span>
           <span class="meta">{{ sportName(athlete.sportId) }} · {{ athlete.age }}a</span>
         </div>
         <div class="pot">

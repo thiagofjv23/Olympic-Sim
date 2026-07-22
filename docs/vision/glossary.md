@@ -3040,3 +3040,44 @@ se existe risco de ambiguidade;
 se a documentação relacionada precisa ser atualizada.
 
 Toda alteração relevante neste documento deve ser registrada no Changelog do projeto.
+
+34. Estado de campanha
+Estado de campanha
+Agregado único e serializável que representa uma campanha inteira: Mundo, clube do
+jogador, temporada, ciclo olímpico, competições, resultados, rankings, recordes,
+rivalidades, conquistas, Hall da Fama, aposentados, histórico financeiro, decisões
+pendentes, notificações, estado dos PRNGs e versão de schema.
+
+Nome recomendado no código:
+
+CampaignState
+
+Snapshot de PRNG
+Estado serializável de um gerador pseudoaleatório (estado interno + amostra normal
+em cache), que permite salvar e restaurar a sequência exatamente.
+
+Nome recomendado no código:
+
+RngSnapshot
+
+Estados de PRNG
+Conjunto de snapshots dos PRNGs nomeados de uma campanha (competição, temporada, IA).
+
+Nome recomendado no código:
+
+RngStates
+
+Estado da temporada
+Ano-calendário, número de temporadas jogadas e fase atual da temporada.
+
+Nome recomendado no código:
+
+SeasonState
+
+Passo de temporada
+Serviço que avança a campanha em uma temporada, dirigido por configuração (nunca por
+uma prova fixa), reconstruindo os serviços de runtime a partir do CampaignState.
+
+Nome recomendado no código:
+
+RunSeasonService

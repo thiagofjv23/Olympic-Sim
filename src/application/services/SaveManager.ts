@@ -1,6 +1,6 @@
 import type { SaveRepository } from '@/application/ports/SaveRepository';
+import type { CampaignState } from '@/domain/campaign/CampaignState';
 import type { GameSave, GameSaveMetadata } from '@/domain/save/GameSave';
-import type { World } from '@/domain/world/World';
 import { CURRENT_SCHEMA_VERSION, migrateSave } from '@/infrastructure/persistence/migrations';
 import { exportSave, importSave } from '@/infrastructure/persistence/saveSerialization';
 
@@ -28,8 +28,8 @@ export class SaveManager {
     private readonly clock: SaveManagerClock = defaultClock,
   ) {}
 
-  /** Cria um novo Save a partir de um Mundo gerado (ainda não persistido). */
-  createSave(name: string, world: World, playerClubId: string): GameSave {
+  /** Cria um novo Save a partir de uma campanha (ainda não persistido). */
+  createSave(name: string, campaign: CampaignState): GameSave {
     const timestamp = this.clock.now();
     return {
       id: this.clock.newId(),
@@ -37,9 +37,7 @@ export class SaveManager {
       schemaVersion: CURRENT_SCHEMA_VERSION,
       createdAt: timestamp,
       updatedAt: timestamp,
-      playerClubId,
-      seed: world.seed,
-      world,
+      campaign,
     };
   }
 

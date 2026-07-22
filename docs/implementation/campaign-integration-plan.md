@@ -5,6 +5,11 @@
 > porque existe uma classe ou um teste unitário (ver `AI_DEVELOPMENT_RULES.md` e a
 > definição de "Concluído" abaixo).
 
+> **Status — etapa 1 (fundação do CampaignState): implementada.**
+> Ver §13 (addendum) para o que foi efetivamente integrado nesta etapa e o que
+> permanece pendente. As etapas de calendário, decisões, notificações e mercado da IA
+> continuam **não** implementadas.
+
 ## 0. Definição de "Concluído"
 
 Um sistema só é considerado concluído quando:
@@ -402,7 +407,43 @@ iniciativa; hoje quase tudo é P/N — ver §1).
 
 ## 12. Fora do escopo desta etapa
 
-Este documento **não** implementa código. As próximas etapas (a serem solicitadas
-individualmente, escopo pequeno por vez — rule 10/11) devem seguir esta matriz,
-começando pela base serializável (`RngStates`, `toState/fromState`, `CampaignState`
-+ migração v1→v2) antes de dirigir o loop pelo calendário.
+As próximas etapas (a serem solicitadas individualmente, escopo pequeno por vez —
+rule 10/11) devem seguir esta matriz, dirigindo o loop pelo calendário e adicionando
+decisões, notificações e mercado da IA.
+
+## 13. Addendum — etapa 1 implementada (fundação do CampaignState)
+
+O que **esta etapa** entregou (integrado, no fluxo, persistido e coberto por testes
+de integração):
+
+- **`CampaignState`** (`src/domain/campaign/CampaignState.ts`): agregado único e
+  serializável (sem `Map`/`Set`/instâncias). Substitui o estado fragmentado da store.
+- **Snapshot/restauração de PRNG**: `SeededRandomGenerator.snapshot()/fromSnapshot()`
+  (inclui o `spareNormal` do Box-Muller) e `IdFactory` serializável.
+- **História serializável**: `RecordBook`/`RivalryTracker`/`HallOfFame` ganham
+  reconstrução a partir de arrays (`fromEntries`/`fromRivalries`), com cópia defensiva
+  para não vazar mutações entre estados.
+- **`RunSeasonService`**: passo de temporada dirigido por configuração (todas as
+  provas do MVP + Jogos Olímpicos no ano 4 do ciclo), reconstruindo tudo do
+  `CampaignState` e escrevendo de volta — records, rivalidades, conquistas, rankings,
+  aposentadorias, Hall da Fama e finanças passam a ser persistidos.
+- **`GameSave` persiste a campanha inteira** (schema v2); migração **v1→v2** registrada.
+- **Composition root** (`main.ts`) monta `SaveManager`/`DexieSaveRepository`/
+  `GameDatabase` e injeta na store; a `MenuPage` só chama ações da store.
+- **Carregar não zera nada**: `loadCampaign` apenas substitui o estado — sem reset de
+  temporadas, história, rankings ou RNGs, e sem simular um Mundial automático.
+
+Defeitos do §1 **corrigidos** nesta etapa:
+
+- store não hardcoda mais 100 m / competição específica (loop dirigido por config);
+- interface não expõe mais `hidden.starFactor`/`hidden.truePotential`;
+- história e RNG passam a ser persistidos (não recriados vazios no load).
+
+Ainda **não** implementado (permanece [N]): calendário persistido dirigindo o loop,
+`qualificationMarks`/`olympicQualification` no estado, decisões pendentes do jogador,
+notificações, e mercado/inscrições da IA. Esses campos existem no `CampaignState`
+como coleções vazias, prontos para as próximas etapas.
+
+Teste de aceite: `tests/integration/campaign-persistence.test.ts` — 8 temporadas
+diretas equivalem a 4 + salvar/carregar + 4 (inclusive resultados e RNG); e
+`saveSerialization.test.ts` cobre a migração v1→v2.

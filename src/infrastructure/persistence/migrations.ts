@@ -1,20 +1,47 @@
+import { wrapWorldIntoCampaign } from '@/domain/campaign/CampaignState';
 import type { GameSave } from '@/domain/save/GameSave';
+import type { World } from '@/domain/world/World';
 
 /** Versão atual do schema de Save. Incrementar a cada mudança incompatível. */
-export const CURRENT_SCHEMA_VERSION = 1;
+export const CURRENT_SCHEMA_VERSION = 2;
 
 /**
  * Migração de Save: transforma o payload da versão `toVersion - 1` para `toVersion`.
+ * Recebe o payload cru (o formato antigo não satisfaz o tipo `GameSave` atual).
  */
-export type SaveMigration = (save: GameSave) => GameSave;
+export type SaveMigration = (save: unknown) => GameSave;
+
+/** Formato do Save no schema v1 (embutia apenas o Mundo). */
+interface GameSaveV1 {
+  id: string;
+  name: string;
+  schemaVersion: number;
+  createdAt: string;
+  updatedAt: string;
+  playerClubId: string;
+  seed: number;
+  world: World;
+}
 
 /**
  * Registro de migrações, indexado pela versão de destino. Para chegar da versão N à
  * versão atual, aplica-se, em ordem, cada migração de N+1 até CURRENT_SCHEMA_VERSION.
- *
- * Ainda vazio (schema v1 é o inicial); novas versões registram suas migrações aqui.
  */
-export const SAVE_MIGRATIONS: Readonly<Record<number, SaveMigration>> = {};
+export const SAVE_MIGRATIONS: Readonly<Record<number, SaveMigration>> = {
+  // v1 (apenas World) → v2 (CampaignState). Históricos vazios e RNGs reinicializados
+  // pela seed; a progressão do RNG do save v1 é irrecuperável (perda documentada).
+  2: (save) => {
+    const v1 = save as GameSaveV1;
+    return {
+      id: v1.id,
+      name: v1.name,
+      schemaVersion: 2,
+      createdAt: v1.createdAt,
+      updatedAt: v1.updatedAt,
+      campaign: wrapWorldIntoCampaign(v1.world, v1.playerClubId, v1.seed, v1.name),
+    };
+  },
+};
 
 /**
  * Migra um Save até a versão atual do schema.
@@ -28,7 +55,7 @@ export function migrateSave(save: GameSave): GameSave {
     );
   }
 
-  let migrated = save;
+  let migrated: GameSave = save;
   for (let version = save.schemaVersion + 1; version <= CURRENT_SCHEMA_VERSION; version++) {
     const migration = SAVE_MIGRATIONS[version];
     if (!migration) {
