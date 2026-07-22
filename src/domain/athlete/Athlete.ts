@@ -59,6 +59,8 @@ export interface Athlete {
   name: string;
   countryId: string;
   clubId?: string;
+  /** Esporte de especialidade do atleta (ver glossário: Especialidade). */
+  sportId: string;
   gender: CompetitionGender;
   age: number;
   attributes: UniversalAttributes;

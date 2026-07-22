@@ -14,6 +14,22 @@ trajetórias que terminam em recordes e medalhas.
   nomenclatura usados em documentação, código, banco de dados e interface.
 - [`game-design/simulation.md`](game-design/simulation.md) — Núcleo de simulação
   (Fase 1): fórmula de desempenho e motores de corrida, marca e duelo.
+- [`game-design/world-generation.md`](game-design/world-generation.md) — Mundo
+  mínimo (Fase 2): países, clubes e geração de atletas.
+- [`game-design/competitions.md`](game-design/competitions.md) — Competições e
+  rankings (Fase 3): templates, formatos, inscrições, resultados e pontuação.
+- [`technical/persistence.md`](technical/persistence.md) — Persistência e saves
+  (Fase 4): Dexie/IndexedDB, repositórios, exportação/importação e migrações.
+- [`game-design/progression.md`](game-design/progression.md) — Gestão (Fase 5):
+  progressão por idade, treinadores, aposentadoria e finanças do clube.
+- [`game-design/history.md`](game-design/history.md) — História (Fase 6): recordes,
+  rivalidades, legado e Hall da Fama.
+- [`game-design/olympics.md`](game-design/olympics.md) — Ciclo olímpico (Fase 7):
+  classificação, Jogos Olímpicos e quadro de medalhas.
+- [`balancing/analysis.md`](balancing/analysis.md) — IA, mercado e balanceamento
+  (Fase 8): valor de mercado, IA de clubes, campanhas e simulações massivas.
+- [`technical/interface.md`](technical/interface.md) — Interface final (Fase 9):
+  estado Pinia, navegação mobile de cinco abas e telas dedicadas.
 
 ## Estrutura planejada
 

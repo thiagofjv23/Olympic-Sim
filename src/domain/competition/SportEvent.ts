@@ -49,6 +49,7 @@ export interface DuelConfig {
  */
 export interface SportEvent {
   id: string;
+  sportId: string;
   disciplineId: string;
   gender: CompetitionGender;
   engine: SimulationEngineKind;
@@ -58,4 +59,15 @@ export interface SportEvent {
   race?: RaceConversion;
   mark?: MarkConversion;
   duel?: DuelConfig;
+}
+
+/** Se a prova produz uma marca mensurável comparável a recordes (corrida ou marca). */
+export function producesMeasurableResult(event: SportEvent): boolean {
+  return event.engine === 'RACE' || event.engine === 'MARK';
+}
+
+/** Direção da prova: `true` quando maior é melhor (marcas), `false` para tempos. */
+export function higherIsBetterFor(event: SportEvent): boolean {
+  if (event.engine === 'MARK' && event.mark) return event.mark.higherIsBetter;
+  return false; // corridas: menor tempo é melhor
 }
