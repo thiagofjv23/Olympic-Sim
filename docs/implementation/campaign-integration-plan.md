@@ -494,3 +494,36 @@ fluxo.
 Teste de aceite: `tests/integration/campaign-30-seasons.test.ts` — 30 temporadas com
 mundo sempre povoado, sem contratos negativos, clubes processáveis, Jogos exatamente
 nos anos 4/8/…/28 (índices 3,7,…,27) e reprodutível pela seed.
+
+## 15. Addendum — etapa 3 implementada (ciclo olímpico real de 4 temporadas)
+
+O sistema olímpico passou a funcionar como um **ciclo de 4 temporadas**, persistido em
+`CampaignState.olympicQualification` (`OlympicQualificationState`):
+
+- **Janela classificatória** (`window`): anos 2–4 do ciclo, com datas (`OlympicCycleWindow`).
+- **Ranking olímpico do ciclo** (`ranking`): construído **apenas** com resultados da
+  janela (não o ranking mundial cumulativo).
+- **Melhores marcas** (`qualificationMarks`): **acumuladas ao longo da janela** (melhor
+  por atleta/prova), com `achievedAt`.
+- Por prova (`EventQualification`): **índice** (`standard`), **limite por país**
+  (`maxAthletesPerCountry`), **classificados** (`qualified`) com o **método**
+  (STANDARD/RANKING/CONTINENTAL/UNIVERSALITY), e **concorrentes diretos**
+  (`directCompetitors`).
+- **Encerramento** (`closed`): a classificação é fechada **antes** dos Jogos (ano 4).
+- **Novo ciclo**: no ano 1 seguinte, marcas e classificação são **resetadas**.
+
+`OlympicQualificationService` recebe rankings reais (do ciclo), melhores marcas da
+janela, continentes/países e as **datas da janela** (via config) — os candidatos não
+são ordenados por `technicalStrength`. Duelos classificam **sem índice** (0 vagas de
+índice). Os Jogos só ocorrem no ano 4, disputados **apenas** pelos classificados; não
+há como disputá-los manualmente (a store não expõe execução avulsa).
+
+Notificações geradas (para o clube do jogador): índice atingido, entrada/saída da zona,
+limite do país, classificação confirmada e medalha olímpica.
+
+Teste de aceite: `tests/integration/olympic-cycle.test.ts` — ciclo completo com todos
+os métodos de classificação, limite por país, apenas classificados nos Jogos, um único
+Jogos por ciclo, reset no novo ciclo e notificações.
+
+Pendente: interface para o jogador **ver** classificação/notificações; unificar o
+harness de balanceamento (`RunCampaignService`) com o fluxo anual.

@@ -1,4 +1,5 @@
 import { isBetterMark } from '@/domain/records/RecordEntry';
+import type { GameDate } from '@/shared/dates/GameDate';
 
 /**
  * Classificação olímpica (ver glossário: OlympicQualification, QualificationSlot,
@@ -38,6 +39,10 @@ export interface OlympicQualificationConfig {
   /** Índice mínimo; a direção segue `higherIsBetter`. */
   qualificationStandard: number;
   higherIsBetter: boolean;
+  /** Início da janela classificatória (marcas fora dela não contam). */
+  qualificationStartDate?: GameDate;
+  /** Fim da janela classificatória (data dos Jogos). */
+  qualificationEndDate?: GameDate;
 }
 
 /** Uma marca cumpre o índice classificatório? */

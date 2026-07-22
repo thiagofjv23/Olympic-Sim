@@ -8,7 +8,7 @@ import type { RecordEntry } from '@/domain/records/RecordEntry';
 import type { Rivalry } from '@/domain/rivalry/Rivalry';
 import { SeededRandomGenerator, type RngSnapshot } from '@/domain/simulation/RandomGenerator';
 import type { World } from '@/domain/world/World';
-import type { GameDate } from '@/shared/dates/GameDate';
+import { createGameDate, type GameDate } from '@/shared/dates/GameDate';
 import type { IdFactoryState } from '@/shared/ids/IdFactory';
 
 /** Versão do schema do CampaignState (ver `docs/implementation/campaign-integration-plan.md`). */
@@ -75,26 +75,84 @@ export interface CompetitionEditionRecord {
   date: GameDate;
 }
 
-/** Melhor marca classificatória de um atleta em uma prova numa temporada. */
+/**
+ * Melhor marca classificatória de um atleta em uma prova, **acumulada na janela do
+ * ciclo olímpico** (não apenas na temporada). `seasonNumber`/`achievedAt` marcam
+ * quando a melhor marca foi obtida.
+ */
 export interface SeasonBestMark {
   athleteId: string;
   eventId: string;
   seasonNumber: number;
+  achievedAt: GameDate;
   value: number;
   higherIsBetter: boolean;
 }
 
-/** Classificados de uma prova para os Jogos Olímpicos. */
+/** Janela classificatória de um ciclo olímpico (anos 2 a 4 do ciclo). */
+export interface OlympicCycleWindow {
+  cycleIndex: number;
+  /** Ano-calendário do início da pontuação (ano 2 do ciclo). */
+  startYear: number;
+  /** Ano-calendário dos Jogos (ano 4 do ciclo). */
+  endYear: number;
+  startDate: GameDate;
+  endDate: GameDate;
+}
+
+/** Classificação de uma prova para os Jogos Olímpicos (persistida). */
 export interface EventQualification {
   eventId: string;
+  /** Índice classificatório (marca mínima) e sua direção. */
+  standard: number;
+  higherIsBetter: boolean;
+  /** Limite de atletas por país. */
+  maxAthletesPerCountry: number;
+  /** Classificados, cada um com seu método (índice/ranking/continental/universalidade). */
   qualified: QualifiedAthlete[];
+  /** Concorrentes diretos: próximos atletas fora da zona de classificação. */
+  directCompetitors: string[];
   updatedAt: GameDate;
 }
 
 /** Estado da classificação olímpica do ciclo corrente. */
 export interface OlympicQualificationState {
-  cycleStartYear: number;
+  cycleIndex: number;
+  window: OlympicCycleWindow;
+  /** Ranking olímpico do ciclo (por prova, apenas resultados da janela). */
+  ranking: Ranking[];
+  /** Classificação encerrada (antes dos Jogos). */
+  closed: boolean;
   perEvent: EventQualification[];
+}
+
+/** Índice do ciclo olímpico (0-based) para um número de temporada 0-based. */
+export function cycleIndexFor(seasonNumber: number): number {
+  return Math.floor(seasonNumber / 4);
+}
+
+/** Constrói a janela classificatória (anos 2–4) de um ciclo. */
+export function buildCycleWindow(cycleIndex: number): OlympicCycleWindow {
+  const startYear = cycleIndex * 4 + 2;
+  const endYear = cycleIndex * 4 + 4;
+  return {
+    cycleIndex,
+    startYear,
+    endYear,
+    startDate: createGameDate(startYear, 1, 1),
+    endDate: createGameDate(endYear, 12, 31),
+  };
+}
+
+/** Estado de classificação olímpica vazio para o início de um ciclo. */
+export function emptyOlympicQualification(cycleIndex: number): OlympicQualificationState {
+  return {
+    cycleIndex,
+    window: buildCycleWindow(cycleIndex),
+    ranking: [],
+    closed: false,
+    perEvent: [],
+  };
 }
 
 /** Evento agendado do calendário (populado quando o loop for dirigido por calendário). */
@@ -223,7 +281,7 @@ export function wrapWorldIntoCampaign(
     results: [],
     rankings: [],
     qualificationMarks: [],
-    olympicQualification: { cycleStartYear: world.currentDate.year, perEvent: [] },
+    olympicQualification: emptyOlympicQualification(cycleIndexFor(seasonNumber)),
     records: [],
     rivalries: [],
     achievements: [],

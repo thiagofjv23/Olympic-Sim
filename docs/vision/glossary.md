@@ -3098,3 +3098,23 @@ renovação).
 Nome recomendado no código:
 
 FreeAgent
+
+Janela classificatória
+Período do ciclo olímpico (anos 2 a 4) em que rankings e marcas contam para a
+classificação. Fora dela, os resultados não pontuam para os Jogos.
+
+Nome recomendado no código:
+
+OlympicCycleWindow
+
+Ranking olímpico
+Ranking por prova construído apenas com os resultados da janela do ciclo (distinto do
+ranking mundial cumulativo).
+
+Concorrentes diretos
+Atletas imediatamente fora da zona de classificação de uma prova, competindo pelas
+últimas vagas.
+
+Nome recomendado no código:
+
+directCompetitors

@@ -25,12 +25,16 @@ import {
   type SportEvent,
 } from '@/domain/competition/SportEvent';
 import {
+  buildCycleWindow,
+  cycleIndexFor,
+  emptyOlympicQualification,
   olympicCycleYearFor,
   type CampaignState,
   type ClubLedger,
   type EventQualification,
   type FinancialTransaction,
   type NotificationEntry,
+  type OlympicCycleWindow,
   type OlympicQualificationState,
   type PlayerDecision,
   type RetiredAthlete,
@@ -105,9 +109,12 @@ export class AdvanceCampaignSeasonService {
 
     const seasonNumber = state.season.seasonNumber;
     const cycleYear = state.olympicCycleYear;
+    const cycleIndex = cycleIndexFor(seasonNumber);
+    const window = buildCycleWindow(cycleIndex);
     const baseWorld = state.world;
     const continentByCountry = new Map(baseWorld.countries.map((c) => [c.id, c.continentId]));
     const athletesById = new Map(baseWorld.athletes.map((a) => [a.id, a]));
+    const olympicNotifications: NotificationEntry[] = [];
 
     // 1. Resolver decisões pendentes do jogador (auto-resolvidas nesta etapa).
     // As decisões existem como dados; a escolha via interface fica para outra etapa.
@@ -124,22 +131,47 @@ export class AdvanceCampaignSeasonService {
     const allResults = [...state.results, ...wc.results];
     const allCompetitions = [...state.competitions, ...wc.competitions];
 
-    // 4. Rankings acumulados.
+    // 4. Rankings mundiais acumulados (para exibição).
     let rankings = this.rebuildRankings(allResults, allCompetitions);
 
-    // 5. Melhores marcas e classificação olímpica (durante a janela do ciclo).
-    const qualificationMarks = wc.marks;
-    let olympicQualification = state.olympicQualification;
+    // 5. Ciclo olímpico: reset no ano 1; acúmulo de marcas e classificação nos anos 2–4.
+    // No ano 1 (início do ciclo) zera as marcas e a classificação do ciclo anterior.
+    let qualificationMarks = cycleYear === 1 ? [] : state.qualificationMarks;
+    let olympicQualification =
+      cycleYear === 1 ? emptyOlympicQualification(cycleIndex) : state.olympicQualification;
+
     if (OLYMPIC_QUALIFICATION_WINDOW.includes(cycleYear)) {
-      olympicQualification = this.updateOlympicQualification(
+      // As melhores marcas são acumuladas ao longo da janela (não só na temporada).
+      qualificationMarks = this.accumulateMarks(qualificationMarks, wc.marks);
+      const olympicRanking = this.buildOlympicRanking(allResults, allCompetitions, cycleIndex, seasonNumber);
+      const perEvent = this.updateOlympicQualification(
         baseWorld,
-        rankings,
+        olympicRanking,
         qualificationMarks,
         continentByCountry,
+        window,
       );
+      olympicNotifications.push(
+        ...this.qualificationNotifications(
+          state.playerClubId,
+          baseWorld,
+          olympicQualification,
+          perEvent,
+          cycleYear === OLYMPIC_YEAR,
+          ids,
+          baseWorld.currentDate,
+        ),
+      );
+      olympicQualification = {
+        cycleIndex,
+        window,
+        ranking: olympicRanking,
+        closed: cycleYear === OLYMPIC_YEAR, // 7. Encerrar a classificação antes dos Jogos.
+        perEvent,
+      };
     }
 
-    // 6. Jogos Olímpicos no ano 4, com os classificados.
+    // 6. Jogos Olímpicos apenas no ano 4, com os classificados (classificação encerrada).
     if (cycleYear === OLYMPIC_YEAR) {
       const olympic = this.runOlympics(
         baseWorld,
@@ -152,6 +184,15 @@ export class AdvanceCampaignSeasonService {
       allResults.push(...olympic.results);
       allCompetitions.push(...olympic.competitions);
       rankings = this.rebuildRankings(allResults, allCompetitions);
+      olympicNotifications.push(
+        ...this.medalNotifications(
+          state.playerClubId,
+          baseWorld,
+          olympic.results,
+          ids,
+          baseWorld.currentDate,
+        ),
+      );
     }
 
     // 7-8 (parte). Progressão, declínio, aposentadoria e finanças; avança a data.
@@ -190,6 +231,7 @@ export class AdvanceCampaignSeasonService {
     const notifications = [
       ...state.notifications,
       ...this.buildNotifications(wc.recordBreaks, retiredAthletes, ids, baseWorld.currentDate),
+      ...olympicNotifications,
     ];
     const pendingDecisions = this.buildNextDecisions(
       afterYouth.world,
@@ -284,10 +326,15 @@ export class AdvanceCampaignSeasonService {
       competitions.push({ editionId, templateId: template.id, eventId: event.id, seasonNumber, date: world.currentDate });
     }
 
-    return { results, competitions, marks: this.computeSeasonBestMarks(results, seasonNumber), recordBreaks };
+    return {
+      results,
+      competitions,
+      marks: this.computeSeasonBestMarks(results, seasonNumber, world.currentDate),
+      recordBreaks,
+    };
   }
 
-  private computeSeasonBestMarks(results: CompetitionResult[], seasonNumber: number): SeasonBestMark[] {
+  private computeSeasonBestMarks(results: CompetitionResult[], seasonNumber: number, date: GameDate): SeasonBestMark[] {
     const best = new Map<string, SeasonBestMark>();
     for (const result of results) {
       const event = MVP_EVENTS.find((e) => e.id === result.eventId);
@@ -302,6 +349,7 @@ export class AdvanceCampaignSeasonService {
             athleteId: standing.athleteId,
             eventId: result.eventId,
             seasonNumber,
+            achievedAt: date,
             value: standing.value,
             higherIsBetter: higher,
           });
@@ -311,16 +359,54 @@ export class AdvanceCampaignSeasonService {
     return [...best.values()];
   }
 
+  /** Mantém a melhor marca por atleta/prova ao longo da janela do ciclo. */
+  private accumulateMarks(existing: SeasonBestMark[], incoming: SeasonBestMark[]): SeasonBestMark[] {
+    const best = new Map(existing.map((m) => [`${m.athleteId}:${m.eventId}`, m]));
+    for (const mark of incoming) {
+      const key = `${mark.athleteId}:${mark.eventId}`;
+      const current = best.get(key);
+      if (!current || isBetterMark(mark.value, current.value, mark.higherIsBetter)) {
+        best.set(key, mark);
+      }
+    }
+    return [...best.values()];
+  }
+
+  /** Ranking olímpico do ciclo: construído apenas com resultados da janela. */
+  private buildOlympicRanking(
+    results: CompetitionResult[],
+    competitions: CampaignState['competitions'],
+    cycleIndex: number,
+    currentSeasonNumber: number,
+  ): Ranking[] {
+    const windowStart = cycleIndex * 4 + 1; // primeira temporada com pontuação (ano 2)
+    const windowEditions = new Set(
+      competitions
+        .filter((c) => c.seasonNumber >= windowStart && c.seasonNumber <= currentSeasonNumber)
+        .map((c) => c.editionId),
+    );
+    const windowResults = results.filter((r) => windowEditions.has(r.editionId));
+    return this.rebuildRankings(windowResults, competitions);
+  }
+
+  /**
+   * Classificação olímpica por prova. Recebe o **ranking olímpico do ciclo**, as
+   * **melhores marcas** acumuladas na janela, **continentes/países** e as **datas da
+   * janela** — não ordena apenas por technicalStrength. Persiste índice, limite por
+   * país, método e concorrentes diretos.
+   */
   private updateOlympicQualification(
     world: World,
-    rankings: Ranking[],
+    olympicRanking: Ranking[],
     marks: SeasonBestMark[],
     continentByCountry: Map<string, string>,
-  ): OlympicQualificationState {
-    const rankingByEvent = new Map(rankings.map((r) => [r.eventId, r]));
+    window: OlympicCycleWindow,
+  ): EventQualification[] {
+    const rankingByEvent = new Map(olympicRanking.map((r) => [r.eventId, r]));
     const markByKey = new Map(marks.map((m) => [`${m.athleteId}:${m.eventId}`, m.value]));
 
-    const perEvent: EventQualification[] = MVP_EVENTS.map((event) => {
+    return MVP_EVENTS.map((event) => {
+      const config = olympicQualificationFor(event, window);
       const ranking = rankingByEvent.get(event.id);
       const positionByAthlete = new Map(
         (ranking?.entries ?? []).map((e) => [e.athleteId, e.rankingPosition]),
@@ -334,14 +420,26 @@ export class AdvanceCampaignSeasonService {
           bestMark: markByKey.get(`${a.id}:${event.id}`),
           rankingPosition: positionByAthlete.get(a.id) ?? UNRANKED_POSITION,
         }));
+
+      const qualified = this.qualification.qualify(config, candidates);
+      const qualifiedIds = new Set(qualified.map((q) => q.athleteId));
+      // Concorrentes diretos: melhores candidatos fora da zona, por posição no ranking.
+      const directCompetitors = candidates
+        .filter((c) => !qualifiedIds.has(c.athleteId))
+        .sort((a, b) => a.rankingPosition - b.rankingPosition)
+        .slice(0, 3)
+        .map((c) => c.athleteId);
+
       return {
         eventId: event.id,
-        qualified: this.qualification.qualify(olympicQualificationFor(event), candidates),
+        standard: config.qualificationStandard,
+        higherIsBetter: config.higherIsBetter,
+        maxAthletesPerCountry: config.maxAthletesPerCountry,
+        qualified,
+        directCompetitors,
         updatedAt: world.currentDate,
       };
     });
-
-    return { cycleStartYear: world.currentDate.year, perEvent };
   }
 
   private runOlympics(
@@ -377,6 +475,86 @@ export class AdvanceCampaignSeasonService {
       date: world.currentDate,
     }));
     return { results: outcome.results, competitions };
+  }
+
+  /**
+   * Notificações de classificação para os atletas do clube do jogador: atingir o
+   * índice, entrar/sair da zona, limite do país e confirmação (ao encerrar).
+   */
+  private qualificationNotifications(
+    playerClubId: string,
+    world: World,
+    previous: OlympicQualificationState,
+    updated: EventQualification[],
+    closed: boolean,
+    ids: IdFactory,
+    date: GameDate,
+  ): NotificationEntry[] {
+    const playerAthletes = new Set(
+      world.athletes.filter((a) => a.clubId === playerClubId).map((a) => a.id),
+    );
+    if (playerAthletes.size === 0) return [];
+
+    const prevByEvent = new Map(previous.perEvent.map((e) => [e.eventId, e]));
+    const notes: NotificationEntry[] = [];
+    const note = (kind: string, message: string) =>
+      notes.push({ id: ids.next('notif'), date, kind, message, read: false });
+
+    for (const event of updated) {
+      const prev = prevByEvent.get(event.eventId);
+      const prevQualified = new Set((prev?.qualified ?? []).map((q) => q.athleteId));
+      const nowQualified = new Set(event.qualified.map((q) => q.athleteId));
+
+      for (const q of event.qualified) {
+        if (!playerAthletes.has(q.athleteId)) continue;
+        if (closed) note('QUALIFICATION_CONFIRMED', `Classificação confirmada em ${event.eventId} (${q.method}).`);
+        else if (!prevQualified.has(q.athleteId)) note('QUALIFICATION_ZONE_IN', `Entrou na zona de classificação em ${event.eventId} (${q.method}).`);
+        if (q.method === 'STANDARD' && !prevQualified.has(q.athleteId)) note('STANDARD_MET', `Índice olímpico atingido em ${event.eventId}.`);
+      }
+      for (const id of prevQualified) {
+        if (playerAthletes.has(id) && !nowQualified.has(id)) {
+          note('QUALIFICATION_ZONE_OUT', `Saiu da zona de classificação em ${event.eventId}.`);
+        }
+      }
+      // Limite do país: a cota do país do jogador foi atingida nesta prova.
+      const playerCountry = world.clubs.find((c) => c.id === playerClubId)?.countryId;
+      if (playerCountry) {
+        const countryQualified = event.qualified.filter((q) => q.countryId === playerCountry).length;
+        if (event.maxAthletesPerCountry > 0 && countryQualified >= event.maxAthletesPerCountry) {
+          note('COUNTRY_LIMIT', `Limite de vagas do país atingido em ${event.eventId}.`);
+        }
+      }
+    }
+    return notes;
+  }
+
+  /** Notificações de medalha olímpica para o clube do jogador. */
+  private medalNotifications(
+    playerClubId: string,
+    world: World,
+    results: CompetitionResult[],
+    ids: IdFactory,
+    date: GameDate,
+  ): NotificationEntry[] {
+    const playerAthletes = new Set(
+      world.athletes.filter((a) => a.clubId === playerClubId).map((a) => a.id),
+    );
+    const medals = ['🥇 ouro', '🥈 prata', '🥉 bronze'];
+    const notes: NotificationEntry[] = [];
+    for (const result of results) {
+      for (const standing of result.standings) {
+        if (standing.position <= 3 && playerAthletes.has(standing.athleteId)) {
+          notes.push({
+            id: ids.next('notif'),
+            date,
+            kind: 'OLYMPIC_MEDAL',
+            message: `Medalha olímpica (${medals[standing.position - 1]}) em ${result.eventId}.`,
+            read: false,
+          });
+        }
+      }
+    }
+    return notes;
   }
 
   private rebuildRankings(
