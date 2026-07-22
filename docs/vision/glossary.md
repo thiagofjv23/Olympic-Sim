@@ -1171,7 +1171,10 @@ Nome recomendado no código:
 
 transferFee
 Proposta
-Oferta feita por um Clube a um atleta, staff ou outro Clube.
+Oferta de salário e duração feita por um Clube a um atleta ou treinador. A resposta é
+aceitar, recusar ou contrapor, ponderando ambição/reputação, salário, prestígio,
+oportunidade esportiva, duração e clube atual. A fórmula e os atributos ocultos nunca são
+exibidos; a interface só mostra o salário que seria aceito (`expectedSalary`).
 
 Nome recomendado no código:
 
@@ -1182,6 +1185,26 @@ Estimativa financeira de um atleta ou profissional.
 Nome recomendado no código:
 
 marketValue
+Anúncio de transferência
+Atleta disponibilizado para transferência pelo seu clube, com uma taxa pedida. Um clube
+comprador paga a taxa ao vendedor e negocia salário/duração com o atleta.
+
+Nome recomendado no código:
+
+TransferListing
+Multa de rescisão
+Valor devido ao demitir um contratado **durante** o contrato: salário × temporadas
+restantes × percentual de rescisão. Ao fim do contrato (0 temporada restante) não há multa.
+
+Nome recomendado no código:
+
+firingPenalty
+Bônus de assinatura
+Valor pago ao fechar (contratação ou renovação), múltiplo do salário. Entra no extrato.
+
+Nome recomendado no código:
+
+signingBonus
 Agente livre
 Pessoa sem contrato que pode negociar diretamente com clubes.
 
@@ -2174,8 +2197,9 @@ Categoria financeira
 Classificação de uma Transação financeira. Receitas: patrocínio (SPONSORSHIP),
 premiações (PRIZE_MONEY). Despesas: salários (PAYROLL), manutenção (MAINTENANCE),
 inscrições (ENTRY_FEES), viagens (TRAVEL), transferências (TRANSFER), melhorias de
-instalação (FACILITY_UPGRADE) e contratação de treinador (COACH_FEE). Todo valor exibido
-deriva das mesmas regras de economia usadas na simulação.
+instalação (FACILITY_UPGRADE), contratação de treinador (COACH_FEE), bônus de assinatura
+(SIGNING_BONUS) e multa de rescisão (RELEASE_PENALTY). Todo valor exibido deriva das mesmas
+regras de economia usadas na simulação.
 
 Nome recomendado no código:
 

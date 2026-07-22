@@ -679,3 +679,48 @@ aposentado recebe o retrato da temporada final; ele contém os atributos pós-pr
 declínio; `retiredThisSeason` é `true` só no último; não há retratos posteriores à
 aposentadoria; save/load preserva o retrato final; e cada atleta tem no máximo um retrato
 por temporada.
+
+## 19. Addendum — etapa 7 (mercado integrado + contratos de treinador)
+
+O mercado passou a ser executado pelo **fluxo anual** e ficou **acessível ao jogador**
+(schema **v5**: `transferListings`).
+
+### 19.1. Avaliação de propostas (fonte única, sem revelar ocultos)
+
+`OfferEvaluation` (domínio) decide propostas de atletas e treinadores — **aceitar, recusar
+ou contrapor** — ponderando ambição/reputação, salário, prestígio, oportunidade esportiva,
+duração e clube atual. Nunca expõe a fórmula nem atributos ocultos: a interface só recebe o
+`expectedSalary` (o valor que seria aceito). `ContractEconomics` centraliza multa de
+rescisão, bônus de assinatura e taxa de transferência; `MarketFilter` filtra por modalidade,
+idade, país, valor e potencial estimado.
+
+### 19.2. Mercado do jogador (`ClubManagementService`)
+
+Contratar agente livre e comprar atleta anunciado (paga a taxa ao vendedor) negociam a
+proposta e cobram bônus de assinatura; listar/retirar/liberar atletas do próprio clube;
+prévias (`previewAthleteSigning`, `previewCoachHire`, `previewCoachRenewal`) mostram os
+valores aceitáveis. Contratos de treinador: **contratar** com bônus, **renovar** negociando
+salário e duração (sem taxa arbitrária — o custo é o novo contrato e o eventual bônus) e
+**demitir** com multa de rescisão **durante** o contrato (nenhuma ao fim dele). Tudo entra
+no extrato; clubes/contratos permanecem consistentes.
+
+### 19.3. IA no fluxo anual (`TransferMarketService`, chamado por `AdvanceCampaignSeasonService`)
+
+A cada temporada, com as mesmas regras econômicas: renova contratos (treinador do clube do
+jogador sempre; IA por probabilidade, senão abre vaga), libera o excedente por modalidade,
+contrata agentes livres dentro do orçamento (evitando risco financeiro), preenche vagas de
+treinador com um compatível e publica anúncios de transferência para o jogador negociar. O
+mundo inicial produz agentes livres e transferências reais.
+
+### 19.4. Interface
+
+`ClubPage` ganhou a aba **Mercado** (agentes livres e anúncios com filtros; botões mostram o
+salário/taxa que seriam aceitos) e ações de **listar/retirar/liberar** no elenco; o mercado
+de treinadores mostra o salário aceitável.
+
+Testes de aceite: `tests/integration/market.test.ts` — dez temporadas com movimentações de
+IA e consistência de clubes/contratos; anúncios reais publicados; renovação aceita, recusa,
+contraproposta, demissão antecipada (multa) e fim natural (sem multa) de treinador; contratar
+agente livre, comprar anunciado (taxa ao vendedor), listar/retirar e liberar. E
+`tests/simulation/offer-evaluation.test.ts` — aceitar/contrapor/recusar, efeitos de ambição e
+prestígio, não exposição de ocultos, regras de multa/bônus/taxa e filtros.

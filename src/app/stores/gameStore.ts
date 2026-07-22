@@ -1,7 +1,10 @@
 import { defineStore } from 'pinia';
 import { computed, shallowRef } from 'vue';
 import { AdvanceCampaignSeasonService } from '@/application/campaign/AdvanceCampaignSeasonService';
-import { ClubManagementService } from '@/application/campaign/ClubManagementService';
+import {
+  ClubManagementService,
+  type SigningPreview,
+} from '@/application/campaign/ClubManagementService';
 import {
   createCampaign,
   generateCampaignWorld,
@@ -14,8 +17,14 @@ import type {
   CampaignState,
   FinancialCategory,
   FinancialTransaction,
+  TransferListing,
 } from '@/domain/campaign/CampaignState';
 import { directiveFor } from '@/domain/campaign/athleteDirectives';
+import type { Athlete } from '@/domain/athlete/Athlete';
+import { marketValue } from '@/domain/market/MarketValue';
+import { filterAthletes, type MarketFilters } from '@/domain/market/MarketFilter';
+import type { Offer } from '@/domain/market/OfferEvaluation';
+import { DEFAULT_MARKET } from '@/config/balance/market';
 import {
   diffSnapshots,
   type AthleteSeasonSnapshot,
@@ -230,6 +239,51 @@ export const useGameStore = defineStore('game', () => {
     });
   });
 
+  // --- mercado (consultas) ---
+
+  /** Valor de mercado estimado de um atleta (número; não expõe atributos ocultos). */
+  function athleteMarketValue(athlete: Athlete): number {
+    return marketValue(athlete, DEFAULT_MARKET);
+  }
+
+  /** Agentes livres (atletas sem clube) disponíveis para contratação. */
+  const freeAgents = computed(() => state.value.world.athletes.filter((a) => !a.clubId));
+
+  /** Anúncios de transferência de outros clubes (compráveis pelo jogador). */
+  const marketListings = computed(() =>
+    state.value.transferListings
+      .filter((l) => l.clubId !== state.value.playerClubId)
+      .map((l) => ({
+        listing: l,
+        athlete: state.value.world.athletes.find((a) => a.id === l.athleteId),
+        sellerName: state.value.world.clubs.find((c) => c.id === l.clubId)?.name ?? l.clubId,
+      }))
+      .filter((row): row is { listing: TransferListing; athlete: Athlete; sellerName: string } => !!row.athlete),
+  );
+
+  /** Anúncios do próprio clube do jogador. */
+  const ownListings = computed(() =>
+    state.value.transferListings.filter((l) => l.clubId === state.value.playerClubId),
+  );
+
+  function filterFreeAgents(filters: MarketFilters): Athlete[] {
+    return filterAthletes(freeAgents.value, filters, athleteMarketValue);
+  }
+
+  function isListed(athleteId: string): boolean {
+    return state.value.transferListings.some((l) => l.athleteId === athleteId);
+  }
+
+  function previewAthleteSigning(athleteId: string): SigningPreview {
+    return management.previewAthleteSigning(state.value, athleteId);
+  }
+  function previewCoachHire(coachId: string): SigningPreview {
+    return management.previewCoachHire(state.value, coachId);
+  }
+  function previewCoachRenewal(coachId: string): SigningPreview {
+    return management.previewCoachRenewal(state.value, coachId);
+  }
+
   // --- ações: nova campanha ---
 
   /** Lista os clubes selecionáveis de um mundo gerado por `nextSeed` (sem iniciar). */
@@ -271,6 +325,24 @@ export const useGameStore = defineStore('game', () => {
   }
   function startFacilityUpgrade(facility: FacilityKind): void {
     state.value = management.startFacilityUpgrade(state.value, facility);
+  }
+
+  // --- ações: mercado ---
+
+  function signFreeAgent(athleteId: string, offer?: Offer): void {
+    state.value = management.signFreeAgent(state.value, athleteId, offer);
+  }
+  function buyListedAthlete(athleteId: string, offer?: Offer): void {
+    state.value = management.buyListedAthlete(state.value, athleteId, offer);
+  }
+  function listAthleteForTransfer(athleteId: string, askingFee?: number): void {
+    state.value = management.listAthleteForTransfer(state.value, athleteId, askingFee);
+  }
+  function unlistAthlete(athleteId: string): void {
+    state.value = management.unlistAthlete(state.value, athleteId);
+  }
+  function releaseAthlete(athleteId: string): void {
+    state.value = management.releaseAthlete(state.value, athleteId);
   }
 
   // --- ações: persistência ---
@@ -323,6 +395,15 @@ export const useGameStore = defineStore('game', () => {
     athleteResults,
     athleteSnapshots,
     athleteEvolution,
+    athleteMarketValue,
+    freeAgents,
+    marketListings,
+    ownListings,
+    filterFreeAgents,
+    isListed,
+    previewAthleteSigning,
+    previewCoachHire,
+    previewCoachRenewal,
     configurePersistence,
     previewClubs,
     newGame,
@@ -335,6 +416,11 @@ export const useGameStore = defineStore('game', () => {
     fireCoach,
     renewCoach,
     startFacilityUpgrade,
+    signFreeAgent,
+    buyListedAthlete,
+    listAthleteForTransfer,
+    unlistAthlete,
+    releaseAthlete,
     saveCampaign,
     listSaves,
     loadCampaign,

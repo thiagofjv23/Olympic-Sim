@@ -269,18 +269,19 @@ export class AdvanceCampaignSeasonService {
       return { athlete, reason: 'AGE', retiredAt: baseWorld.currentDate, legacyScore: legacy };
     });
 
-    // 7-8. Contratos: decrementar, renovar ou virar agente livre.
-    const afterContracts = this.processContracts(advancedWorld, aiRng);
+    // 7-8. Contratos: decrementar, renovar ou virar agente livre (atletas e treinadores).
+    const afterContracts = this.processContracts(advancedWorld, aiRng, state.playerClubId);
 
-    // 9-10. Janela de mercado: clubes da IA contratam agentes livres.
-    const afterMarket = this.market.runFreeAgentRound(
-      afterContracts.world,
-      { market: DEFAULT_MARKET, ai: DEFAULT_CLUB_AI, economy: DEFAULT_ECONOMY },
-      ids,
-    );
+    // 9-10. Janela de mercado da IA (mesmas regras econômicas do jogador): libera o
+    // excedente por modalidade, contrata agentes livres para preencher lacunas dentro
+    // do orçamento e ocupa vagas de treinador com um compatível.
+    const marketConfig = { market: DEFAULT_MARKET, ai: DEFAULT_CLUB_AI, economy: DEFAULT_ECONOMY };
+    const afterRelease = this.market.releaseSurplusAthletes(afterContracts.world, marketConfig, state.playerClubId);
+    const afterMarket = this.market.runFreeAgentRound(afterRelease.world, marketConfig, ids);
+    const afterCoaches = this.market.fillCoachVacancies(afterMarket.world, marketConfig, ids);
 
     // 13. Nova classe anual de jovens (distribuída pela infraestrutura de recrutamento).
-    const afterYouth = this.generateYouth(afterMarket.world, generationRng, ids);
+    const afterYouth = this.generateYouth(afterCoaches.world, generationRng, ids);
 
     // 11. Finanças da temporada: patrocínio/folha/manutenção de todos os clubes e,
     // para o clube do jogador, inscrições, viagens e premiações das competições.
@@ -301,6 +302,14 @@ export class AdvanceCampaignSeasonService {
       afterYouth.world,
       state.playerClubId,
       playerCompetition,
+    );
+
+    // Anúncios de transferência do mercado (preserva os do jogador; a IA publica novos).
+    const transferListings = this.market.buildAiTransferListings(
+      finalWorld,
+      marketConfig,
+      state.playerClubId,
+      state.transferListings,
     );
 
     // Evolução: exatamente um retrato anual (visível) por atleta **processado** na
@@ -358,6 +367,7 @@ export class AdvanceCampaignSeasonService {
       athleteSnapshots,
       financialHistory,
       facilityUpgrades: facilityUpgrade.upgrades,
+      transferListings,
       notifications,
       pendingDecisions,
       rng: {
@@ -701,10 +711,19 @@ export class AdvanceCampaignSeasonService {
     return eventIds.map((eventId) => this.rankingSvc.build(eventId, 'WORLD', contributions));
   }
 
-  /** Decrementa contratos; renova os expirados ou transforma o atleta em agente livre. */
-  private processContracts(world: World, aiRng: SeededRandomGenerator): { world: World } {
+  /**
+   * Decrementa contratos e resolve os expirados. Atletas: renovam por probabilidade ou
+   * viram agentes livres. Treinadores: o do clube do jogador sempre renova; os da IA
+   * renovam por probabilidade e, senão, viram agentes livres (abrem vaga no mercado).
+   */
+  private processContracts(
+    world: World,
+    aiRng: SeededRandomGenerator,
+    playerClubId: string,
+  ): { world: World } {
     const athleteById = new Map(world.athletes.map((a) => [a.id, a]));
     const freed = new Set<string>();
+    const freedCoaches = new Set<string>();
     const contracts: Contract[] = [];
     const duration = () => aiRng.nextInt(DEFAULT_CONTRACT.duration.min, DEFAULT_CONTRACT.duration.max);
 
@@ -716,7 +735,9 @@ export class AdvanceCampaignSeasonService {
       }
       // Expirado.
       if (contract.party === 'STAFF') {
-        contracts.push({ ...contract, seasonsRemaining: duration() });
+        const keep = contract.clubId === playerClubId || aiRng.next() < DEFAULT_CLUB_AI.staffRenewalChance;
+        if (keep) contracts.push({ ...contract, seasonsRemaining: duration() });
+        else freedCoaches.add(contract.personId); // vaga: treinador vira agente livre
       } else if (athleteById.has(contract.personId) && aiRng.next() < DEFAULT_CONTRACT.renewalChance) {
         contracts.push({ ...contract, seasonsRemaining: duration() });
       } else {
@@ -725,11 +746,12 @@ export class AdvanceCampaignSeasonService {
     }
 
     const athletes = world.athletes.map((a) => (freed.has(a.id) ? { ...a, clubId: undefined } : a));
+    const coaches = world.coaches.map((c) => (freedCoaches.has(c.id) ? { ...c, clubId: undefined } : c));
     const clubs = world.clubs.map((club) => ({
       ...club,
       athleteIds: club.athleteIds.filter((id) => !freed.has(id)),
     }));
-    return { world: { ...world, athletes, clubs, contracts } };
+    return { world: { ...world, athletes, coaches, clubs, contracts } };
   }
 
   /** Gera a classe anual de jovens e a distribui pelos clubes conforme o recrutamento. */

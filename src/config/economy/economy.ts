@@ -14,8 +14,14 @@ export interface EconomyConfig {
   travelCostPerEntry: number;
   /** Premiação-base por pódio (posição 1..3), escalada pelo prestígio da competição. */
   prizeBaseByPosition: Record<number, number>;
-  /** Luvas de contratação de um treinador: múltiplo do salário anual. */
+  /** Bônus de assinatura de um treinador: múltiplo do salário anual (contratação/renovação). */
   coachHiringSalaryMultiple: number;
+  /** Bônus de assinatura de um atleta contratado do mercado: múltiplo do salário anual. */
+  athleteSigningBonusMultiple: number;
+  /** Percentual de rescisão: multa = salário × temporadas restantes × este percentual. */
+  firingRescissionPct: number;
+  /** Taxa de transferência sugerida como fração do valor de mercado do atleta. */
+  transferFeeMarketFraction: number;
 }
 
 export const DEFAULT_ECONOMY: EconomyConfig = {
@@ -27,4 +33,7 @@ export const DEFAULT_ECONOMY: EconomyConfig = {
   travelCostPerEntry: 800,
   prizeBaseByPosition: { 1: 20_000, 2: 12_000, 3: 8_000 },
   coachHiringSalaryMultiple: 0.5,
+  athleteSigningBonusMultiple: 0.25,
+  firingRescissionPct: 0.5,
+  transferFeeMarketFraction: 1.0,
 };

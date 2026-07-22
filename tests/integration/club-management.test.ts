@@ -9,7 +9,6 @@ import {
 import { coachOf, primaryEventOf } from '@/domain/campaign/athleteDirectives';
 import type { CampaignState } from '@/domain/campaign/CampaignState';
 import { averageAbility } from '@/domain/market/MarketValue';
-import { DEFAULT_ECONOMY } from '@/config/economy/economy';
 import { DEFAULT_FACILITIES } from '@/config/balance/facilities';
 import { eventsOf } from '@/config/events/mvpEvents';
 
@@ -50,24 +49,30 @@ describe('gestão do clube — nova campanha', () => {
 });
 
 describe('gestão do clube — treinadores', () => {
-  it('contrata um agente livre, debitando luvas e registrando no extrato', () => {
+  it('contrata um agente livre com bônus de assinatura, registrando no extrato', () => {
     const state = createCampaign(7);
     const free = state.world.coaches.find((c) => !c.clubId)!;
     const before = playerClub(state).financialReserve;
 
+    // A prévia mostra os valores que seriam aceitos (sem revelar a fórmula).
+    const preview = mgmt.previewCoachHire(state, free.id);
+    expect(preview.expectedSalary).toBeGreaterThan(0);
+    expect(preview.signingBonus).toBeGreaterThan(0);
+
     const next = mgmt.hireCoach(state, free.id);
     expect(next.world.coaches.find((c) => c.id === free.id)!.clubId).toBe(next.playerClubId);
-    expect(
-      next.world.contracts.some(
-        (c) => c.party === 'STAFF' && c.personId === free.id && c.clubId === next.playerClubId,
-      ),
-    ).toBe(true);
+    const contract = next.world.contracts.find(
+      (c) => c.party === 'STAFF' && c.personId === free.id && c.clubId === next.playerClubId,
+    );
+    expect(contract).toBeDefined();
+    expect(contract!.salary).toBe(preview.expectedSalary);
 
-    const salary = Math.round(free.coachingQuality * DEFAULT_ECONOMY.coachSalaryPerQuality);
-    const fee = Math.round(salary * DEFAULT_ECONOMY.coachHiringSalaryMultiple);
-    expect(playerClub(next).financialReserve).toBe(before - fee);
+    // Debita apenas o bônus de assinatura e registra a transação no extrato.
+    expect(playerClub(next).financialReserve).toBe(before - preview.signingBonus);
     const ledger = next.financialHistory.find((l) => l.clubId === next.playerClubId)!;
-    expect(ledger.transactions.some((t) => t.category === 'COACH_FEE' && t.amount === -fee)).toBe(true);
+    expect(
+      ledger.transactions.some((t) => t.category === 'SIGNING_BONUS' && t.amount === -preview.signingBonus),
+    ).toBe(true);
   });
 
   it('recusa contratar sem reserva suficiente', () => {

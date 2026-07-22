@@ -42,6 +42,8 @@ test('inicia uma campanha escolhendo o clube e gere o elenco', async ({ page }) 
   await expect(page.getByRole('button', { name: 'Elenco' })).toBeVisible();
   await page.getByRole('button', { name: 'Instalações' }).click();
   await expect(page.getByRole('button', { name: 'Melhorar' }).first()).toBeVisible();
+  await page.getByRole('button', { name: 'Mercado', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Agentes livres' })).toBeVisible();
   await page.getByRole('button', { name: 'Finanças' }).click();
   await expect(page.getByRole('heading', { name: 'Receitas' })).toBeVisible();
 });

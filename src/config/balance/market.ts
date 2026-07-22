@@ -32,6 +32,10 @@ export interface ClubAIConfig {
   financialRiskWeight: number;
   /** Fração da reserva acima da qual a contratação é vista como arriscada. */
   riskReserveFraction: number;
+  /** Limite de atletas por modalidade num clube da IA; o excedente é liberado. */
+  maxAthletesPerSport: number;
+  /** Probabilidade de a IA renovar o contrato de um treinador expirado (senão o libera). */
+  staffRenewalChance: number;
 }
 
 export const DEFAULT_CLUB_AI: ClubAIConfig = {
@@ -44,4 +48,6 @@ export const DEFAULT_CLUB_AI: ClubAIConfig = {
   agePenaltyWeight: 0.6,
   financialRiskWeight: 1.0,
   riskReserveFraction: 0.5,
+  maxAthletesPerSport: 8,
+  staffRenewalChance: 0.8,
 };

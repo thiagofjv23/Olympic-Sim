@@ -45,6 +45,8 @@ const CATEGORY_LABELS: Record<FinancialCategory, string> = {
   TRANSFER: 'Transferências',
   FACILITY_UPGRADE: 'Melhorias',
   COACH_FEE: 'Contratação de treinador',
+  SIGNING_BONUS: 'Bônus de assinatura',
+  RELEASE_PENALTY: 'Multa de rescisão',
 };
 
 export function categoryLabel(category: FinancialCategory): string {

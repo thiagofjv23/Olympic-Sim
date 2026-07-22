@@ -1,18 +1,21 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, reactive, ref } from 'vue';
 import { useGameStore } from '@/app/stores/gameStore';
 import AbilityBar from '@/presentation/components/AbilityBar.vue';
+import type { MarketFilters } from '@/domain/market/MarketFilter';
 import type { FacilityKind } from '@/config/balance/facilities';
 import { eventsOf } from '@/config/events/mvpEvents';
+import { MVP_SPORTS } from '@/config/sports/mvpSports';
 import {
   categoryLabel,
+  countryName,
   eventLabel,
   facilityLabel,
   formatCurrency,
   sportName,
 } from '@/presentation/formatters/labels';
 
-type Tab = 'roster' | 'coaches' | 'facilities' | 'finances';
+type Tab = 'roster' | 'coaches' | 'facilities' | 'finances' | 'market';
 
 const game = useGameStore();
 const tab = ref<Tab>('roster');
@@ -23,6 +26,7 @@ const tabs: { id: Tab; label: string }[] = [
   { id: 'roster', label: 'Elenco' },
   { id: 'coaches', label: 'Treinadores' },
   { id: 'facilities', label: 'Instalações' },
+  { id: 'market', label: 'Mercado' },
   { id: 'finances', label: 'Finanças' },
 ];
 
@@ -79,6 +83,48 @@ function primaryTrend(athleteId: string, season: number): number | null {
 // --- Instalações ---
 function upgrade(facility: FacilityKind): void {
   run(() => game.startFacilityUpgrade(facility));
+}
+
+// --- Mercado ---
+const sports = MVP_SPORTS;
+const filters = reactive<{ sportId: string; countryId: string; maxAge: string; minEstimatedPotential: string }>(
+  { sportId: '', countryId: '', maxAge: '', minEstimatedPotential: '' },
+);
+
+const marketFilters = computed<MarketFilters>(() => ({
+  sportId: filters.sportId || undefined,
+  countryId: filters.countryId || undefined,
+  maxAge: filters.maxAge ? Number(filters.maxAge) : undefined,
+  minEstimatedPotential: filters.minEstimatedPotential ? Number(filters.minEstimatedPotential) : undefined,
+}));
+
+const filteredFreeAgents = computed(() => game.filterFreeAgents(marketFilters.value).slice(0, 30));
+
+/** Países presentes no mundo (para o filtro), sem repetição. */
+const countries = computed(() => [...new Set(game.world.athletes.map((a) => a.countryId))].sort());
+
+function acceptableSalary(athleteId: string): number {
+  return game.previewAthleteSigning(athleteId).expectedSalary;
+}
+
+function signAthlete(athleteId: string): void {
+  run(() => game.signFreeAgent(athleteId));
+}
+function buyAthlete(athleteId: string): void {
+  run(() => game.buyListedAthlete(athleteId));
+}
+function listAthlete(athleteId: string): void {
+  run(() => game.listAthleteForTransfer(athleteId));
+}
+function unlistAthlete(athleteId: string): void {
+  run(() => game.unlistAthlete(athleteId));
+}
+function releaseAthlete(athleteId: string): void {
+  run(() => game.releaseAthlete(athleteId));
+}
+
+function coachHireSalary(coachId: string): number {
+  return game.previewCoachHire(coachId).expectedSalary;
 }
 </script>
 
@@ -228,6 +274,32 @@ function upgrade(facility: FacilityKind): void {
             </span>
           </div>
 
+          <div class="coach-actions">
+            <button
+              v-if="!game.isListed(athlete.id)"
+              type="button"
+              class="btn small"
+              @click="listAthlete(athlete.id)"
+            >
+              Listar p/ transferência
+            </button>
+            <button
+              v-else
+              type="button"
+              class="btn small"
+              @click="unlistAthlete(athlete.id)"
+            >
+              Retirar do mercado
+            </button>
+            <button
+              type="button"
+              class="btn small danger"
+              @click="releaseAthlete(athlete.id)"
+            >
+              Liberar
+            </button>
+          </div>
+
           <div
             v-if="game.athleteResults(athlete.id).length"
             class="results"
@@ -358,7 +430,115 @@ function upgrade(facility: FacilityKind): void {
             class="btn small primary"
             @click="run(() => game.hireCoach(coach.id))"
           >
-            Contratar
+            Contratar (~{{ formatCurrency(coachHireSalary(coach.id)) }}/temp)
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MERCADO -->
+    <div
+      v-else-if="tab === 'market'"
+      class="market"
+    >
+      <div class="filters">
+        <select v-model="filters.sportId">
+          <option value="">
+            Todas as modalidades
+          </option>
+          <option
+            v-for="s in sports"
+            :key="s.id"
+            :value="s.id"
+          >
+            {{ s.name }}
+          </option>
+        </select>
+        <select v-model="filters.countryId">
+          <option value="">
+            Todos os países
+          </option>
+          <option
+            v-for="c in countries"
+            :key="c"
+            :value="c"
+          >
+            {{ countryName(c) }}
+          </option>
+        </select>
+        <input
+          v-model="filters.maxAge"
+          type="number"
+          placeholder="Idade máx."
+        >
+        <input
+          v-model="filters.minEstimatedPotential"
+          type="number"
+          placeholder="Pot. mín."
+        >
+      </div>
+
+      <h2>Anúncios de transferência</h2>
+      <p
+        v-if="!game.marketListings.length"
+        class="empty"
+      >
+        Nenhum atleta anunciado.
+      </p>
+      <div
+        v-for="row in game.marketListings.slice(0, 30)"
+        :key="row.listing.athleteId"
+        class="coach"
+      >
+        <div class="coach-head">
+          <span class="name">{{ row.athlete.name }}</span>
+          <span class="meta">{{ sportName(row.athlete.sportId) }} · {{ row.athlete.age }}a</span>
+        </div>
+        <div class="coach-meta">
+          <span>{{ countryName(row.athlete.countryId) }}</span>
+          <span>Pot. {{ Math.round(row.athlete.estimatedPotential) }}</span>
+          <span>Valor {{ formatCurrency(game.athleteMarketValue(row.athlete)) }}</span>
+          <span>{{ row.sellerName }}</span>
+        </div>
+        <div class="coach-actions">
+          <button
+            type="button"
+            class="btn small primary"
+            @click="buyAthlete(row.listing.athleteId)"
+          >
+            Comprar — taxa {{ formatCurrency(row.listing.askingFee) }} · ~{{ formatCurrency(acceptableSalary(row.listing.athleteId)) }}/temp
+          </button>
+        </div>
+      </div>
+
+      <h2>Agentes livres</h2>
+      <p
+        v-if="!filteredFreeAgents.length"
+        class="empty"
+      >
+        Nenhum agente livre no momento.
+      </p>
+      <div
+        v-for="a in filteredFreeAgents"
+        :key="a.id"
+        class="coach"
+      >
+        <div class="coach-head">
+          <span class="name">{{ a.name }}</span>
+          <span class="meta">{{ sportName(a.sportId) }} · {{ a.age }}a</span>
+        </div>
+        <div class="coach-meta">
+          <span>{{ countryName(a.countryId) }}</span>
+          <span>Pot. {{ Math.round(a.estimatedPotential) }}</span>
+          <span>Valor {{ formatCurrency(game.athleteMarketValue(a)) }}</span>
+        </div>
+        <div class="coach-actions">
+          <button
+            type="button"
+            class="btn small primary"
+            @click="signAthlete(a.id)"
+          >
+            Contratar (~{{ formatCurrency(acceptableSalary(a.id)) }}/temp)
           </button>
         </div>
       </div>
@@ -618,9 +798,28 @@ function upgrade(facility: FacilityKind): void {
 }
 
 .coaches h2,
-.finances h2 {
+.finances h2,
+.market h2 {
   font-size: 1rem;
   margin: 1rem 0 0.5rem;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 0.5rem;
+}
+
+.filters select,
+.filters input {
+  flex: 1;
+  min-width: 6rem;
+  padding: 0.4rem;
+  border-radius: 8px;
+  border: 1px solid rgba(128, 128, 128, 0.4);
+  background: transparent;
+  color: inherit;
 }
 
 .coach {

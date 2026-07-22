@@ -13,7 +13,7 @@ import { createGameDate, type GameDate } from '@/shared/dates/GameDate';
 import type { IdFactoryState } from '@/shared/ids/IdFactory';
 
 /** Versão do schema do CampaignState (ver `docs/implementation/campaign-integration-plan.md`). */
-export const CAMPAIGN_SCHEMA_VERSION = 4;
+export const CAMPAIGN_SCHEMA_VERSION = 5;
 
 export type SeasonPhase = 'PRE_SEASON' | 'IN_SEASON' | 'POST_SEASON';
 
@@ -56,7 +56,9 @@ export type FinancialCategory =
   | 'PRIZE_MONEY'
   | 'TRANSFER'
   | 'FACILITY_UPGRADE'
-  | 'COACH_FEE';
+  | 'COACH_FEE'
+  | 'SIGNING_BONUS'
+  | 'RELEASE_PENALTY';
 
 export interface FinancialTransaction {
   seasonNumber: number;
@@ -193,6 +195,18 @@ export interface FacilityUpgrade {
   cost: number;
 }
 
+/**
+ * Atleta anunciado para transferência pelo seu clube (ver glossário: Anúncio de
+ * transferência → TransferListing). Um clube comprador paga a `askingFee` ao clube
+ * vendedor e negocia salário/duração com o atleta.
+ */
+export interface TransferListing {
+  athleteId: string;
+  clubId: string;
+  /** Taxa pedida pelo clube vendedor. */
+  askingFee: number;
+}
+
 /** Evento agendado do calendário (populado quando o loop for dirigido por calendário). */
 export interface CalendarEvent {
   id: string;
@@ -261,6 +275,8 @@ export interface CampaignState {
   athleteDirectives: AthleteDirective[];
   /** Melhorias de instalação em andamento. */
   facilityUpgrades: FacilityUpgrade[];
+  /** Atletas anunciados para transferência (pelo jogador ou pela IA). */
+  transferListings: TransferListing[];
 
   calendar: CalendarEvent[];
   pendingDecisions: PlayerDecision[];
@@ -337,6 +353,7 @@ export function wrapWorldIntoCampaign(
     financialHistory: [],
     athleteDirectives: [],
     facilityUpgrades: [],
+    transferListings: [],
     calendar: [],
     pendingDecisions: [],
     notifications: [],

@@ -6,7 +6,7 @@ import type { GameSave } from '@/domain/save/GameSave';
 import type { World } from '@/domain/world/World';
 
 /** Versão atual do schema de Save. Incrementar a cada mudança incompatível. */
-export const CURRENT_SCHEMA_VERSION = 4;
+export const CURRENT_SCHEMA_VERSION = 5;
 
 /**
  * Migração de Save: transforma o payload da versão `toVersion - 1` para `toVersion`.
@@ -72,6 +72,20 @@ export const SAVE_MIGRATIONS: Readonly<Record<number, SaveMigration>> = {
         ...campaign,
         schemaVersion: 4,
         athleteSnapshots: campaign.athleteSnapshots ?? [],
+      },
+    };
+  },
+  // v4 → v5: mercado de transferências (anúncios de atletas). Começa vazio.
+  5: (save) => {
+    const v4 = save as GameSave;
+    const campaign = v4.campaign as CampaignState & Partial<Pick<CampaignState, 'transferListings'>>;
+    return {
+      ...v4,
+      schemaVersion: 5,
+      campaign: {
+        ...campaign,
+        schemaVersion: 5,
+        transferListings: campaign.transferListings ?? [],
       },
     };
   },
