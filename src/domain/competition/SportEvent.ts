@@ -49,6 +49,7 @@ export interface DuelConfig {
  */
 export interface SportEvent {
   id: string;
+  sportId: string;
   disciplineId: string;
   gender: CompetitionGender;
   engine: SimulationEngineKind;

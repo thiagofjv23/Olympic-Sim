@@ -35,7 +35,8 @@ export function withAbilityLevel(athlete: Athlete, level: number): Athlete {
 /** Prova de corrida de referência (estilo 100 m). */
 export const RACE_100M: SportEvent = {
   id: '100m-male',
-  disciplineId: 'athletics',
+  sportId: 'athletics',
+  disciplineId: 'sprints',
   gender: 'MALE',
   engine: 'RACE',
   unit: 's',
@@ -46,7 +47,8 @@ export const RACE_100M: SportEvent = {
 /** Prova de marca de referência (estilo salto em distância). */
 export const LONG_JUMP: SportEvent = {
   id: 'long-jump-male',
-  disciplineId: 'athletics',
+  sportId: 'athletics',
+  disciplineId: 'jumps',
   gender: 'MALE',
   engine: 'MARK',
   unit: 'm',
@@ -57,7 +59,8 @@ export const LONG_JUMP: SportEvent = {
 /** Prova de duelo de referência (estilo taekwondo). */
 export const TAEKWONDO: SportEvent = {
   id: 'taekwondo-68kg-male',
-  disciplineId: 'taekwondo',
+  sportId: 'taekwondo',
+  disciplineId: 'kyorugi',
   gender: 'MALE',
   engine: 'DUEL',
   unit: 'pts',

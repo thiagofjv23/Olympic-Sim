@@ -16,6 +16,8 @@ trajetórias que terminam em recordes e medalhas.
   (Fase 1): fórmula de desempenho e motores de corrida, marca e duelo.
 - [`game-design/world-generation.md`](game-design/world-generation.md) — Mundo
   mínimo (Fase 2): países, clubes e geração de atletas.
+- [`game-design/competitions.md`](game-design/competitions.md) — Competições e
+  rankings (Fase 3): templates, formatos, inscrições, resultados e pontuação.
 
 ## Estrutura planejada
 

@@ -1,6 +1,11 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
+import { BuildEntryListService } from '@/application/services/BuildEntryListService';
 import { GenerateWorldService } from '@/application/services/GenerateWorldService';
+import { SimulateCompetitionService } from '@/application/services/SimulateCompetitionService';
+import { SeededRandomGenerator } from '@/domain/simulation/RandomGenerator';
+import { competitionTemplateById } from '@/config/competitions/mvpCompetitions';
+import { eventById } from '@/config/events/mvpEvents';
 import { mvpWorldConfig } from '@/config/world/mvpWorldConfig';
 import { MVP_SPORTS } from '@/config/sports/mvpSports';
 
@@ -8,6 +13,26 @@ const seed = ref(42);
 const service = new GenerateWorldService();
 
 const world = computed(() => service.execute(mvpWorldConfig(seed.value)));
+
+const athleteName = (athleteId: string): string =>
+  world.value.athletes.find((a) => a.id === athleteId)?.name ?? athleteId;
+
+const podium = computed(() => {
+  const event = eventById('100m-male');
+  const template = competitionTemplateById('world-championship');
+  if (!event || !template) return [];
+
+  const entries = new BuildEntryListService().execute(world.value.athletes, event, template);
+  const byId = new Map(world.value.athletes.map((a) => [a.id, a]));
+  const result = new SimulateCompetitionService().execute(
+    { id: 'demo', templateId: template.id, eventId: event.id, season: 1, entries },
+    template,
+    event,
+    byId,
+    new SeededRandomGenerator(seed.value),
+  );
+  return result.standings.slice(0, 3);
+});
 
 const countryRows = computed(() =>
   world.value.countries
@@ -71,6 +96,22 @@ function regenerate(): void {
         potencial real {{ Math.round(topTalent.hidden.truePotential) }},
         {{ topTalent.age }} anos<span v-if="topTalent.hidden.starFactor > 0"> · ⭐ estrela</span>
       </p>
+    </section>
+
+    <section
+      v-if="podium.length"
+      class="podium"
+    >
+      <h2>Mundial de 100 m (masculino) — pódio</h2>
+      <ol>
+        <li
+          v-for="place in podium"
+          :key="place.athleteId"
+        >
+          <span class="place-name">{{ athleteName(place.athleteId) }} ({{ place.countryId }})</span>
+          <span class="place-value">{{ place.value?.toFixed(2) }} s</span>
+        </li>
+      </ol>
     </section>
 
     <section class="countries">
@@ -139,6 +180,26 @@ function regenerate(): void {
 
 .talent {
   margin-top: 1.5rem;
+}
+
+.podium {
+  margin-top: 1.5rem;
+}
+
+.podium ol {
+  padding-left: 1.25rem;
+}
+
+.podium li {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.35rem 0;
+}
+
+.place-value {
+  font-variant-numeric: tabular-nums;
+  opacity: 0.85;
 }
 
 .countries ul {
