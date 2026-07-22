@@ -12,7 +12,7 @@ import { createGameDate, type GameDate } from '@/shared/dates/GameDate';
 import type { IdFactoryState } from '@/shared/ids/IdFactory';
 
 /** Versão do schema do CampaignState (ver `docs/implementation/campaign-integration-plan.md`). */
-export const CAMPAIGN_SCHEMA_VERSION = 2;
+export const CAMPAIGN_SCHEMA_VERSION = 3;
 
 export type SeasonPhase = 'PRE_SEASON' | 'IN_SEASON' | 'POST_SEASON';
 
@@ -50,8 +50,12 @@ export type FinancialCategory =
   | 'SPONSORSHIP'
   | 'PAYROLL'
   | 'MAINTENANCE'
+  | 'ENTRY_FEES'
+  | 'TRAVEL'
   | 'PRIZE_MONEY'
-  | 'TRANSFER';
+  | 'TRANSFER'
+  | 'FACILITY_UPGRADE'
+  | 'COACH_FEE';
 
 export interface FinancialTransaction {
   seasonNumber: number;
@@ -155,6 +159,39 @@ export function emptyOlympicQualification(cycleIndex: number): OlympicQualificat
   };
 }
 
+/** Participação do atleta na próxima temporada: competir ou descansar. */
+export type AthleteParticipation = 'COMPETE' | 'REST';
+
+/**
+ * Diretrizes do jogador para um atleta do seu clube (ver glossário: Diretriz do
+ * atleta → AthleteDirective). Persistem entre temporadas e dirigem a simulação:
+ * prova principal, treinador designado e se o atleta compete ou descansa.
+ */
+export interface AthleteDirective {
+  athleteId: string;
+  /** Prova principal escolhida; ausente = todas as provas do esporte do atleta. */
+  primaryEventId?: string;
+  /** Treinador designado; ausente = sem treinador dedicado (desenvolvimento reduzido). */
+  coachId?: string;
+  participation: AthleteParticipation;
+}
+
+/**
+ * Melhoria de instalação em andamento (ver glossário: Melhoria de instalação →
+ * FacilityUpgrade). Só eleva o nível quando `seasonsRemaining` chega a zero.
+ */
+export interface FacilityUpgrade {
+  id: string;
+  clubId: string;
+  facility: 'training' | 'recovery' | 'recruitment';
+  /** Nível-alvo ao concluir. */
+  targetLevel: number;
+  /** Temporadas restantes até concluir (duração). */
+  seasonsRemaining: number;
+  /** Custo já pago no início da melhoria. */
+  cost: number;
+}
+
 /** Evento agendado do calendário (populado quando o loop for dirigido por calendário). */
 export interface CalendarEvent {
   id: string;
@@ -215,6 +252,11 @@ export interface CampaignState {
   retiredAthletes: RetiredAthlete[];
 
   financialHistory: ClubLedger[];
+
+  /** Diretrizes do jogador por atleta do seu clube (prova, treinador, competir/descansar). */
+  athleteDirectives: AthleteDirective[];
+  /** Melhorias de instalação em andamento. */
+  facilityUpgrades: FacilityUpgrade[];
 
   calendar: CalendarEvent[];
   pendingDecisions: PlayerDecision[];
@@ -288,6 +330,8 @@ export function wrapWorldIntoCampaign(
     hallOfFame: [],
     retiredAthletes: [],
     financialHistory: [],
+    athleteDirectives: [],
+    facilityUpgrades: [],
     calendar: [],
     pendingDecisions: [],
     notifications: [],

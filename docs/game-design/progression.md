@@ -23,12 +23,15 @@ no declínio:     perda = atual × declineFraction(idade)
 ```
 
 - **fatorTreinador** combina a qualidade técnica com a vertente relevante
-  (`youthDevelopment` antes do auge, `eliteDevelopment` depois); sem treinador o
-  fator é reduzido.
+  (`youthDevelopment` antes do auge, `eliteDevelopment` depois) e a **especialidade**:
+  fora do esporte do treinador o desenvolvimento rende menos (`OFF_SPECIALTY_PENALTY`).
+  O treinador considerado é o **designado** ao atleta (diretriz), com fallback para o
+  do clube; sem treinador o fator é reduzido.
 - **fatorInfraestrutura** vem do centro de treinamento do clube.
 - **maturação** (EARLY/NORMAL/LATE) multiplica o ganho.
 
-A aptidão nunca ultrapassa o potencial real; a experiência acumula a cada temporada.
+A aptidão nunca ultrapassa o potencial real; a experiência acumula a cada temporada
+disputada — quem **descansa** não ganha experiência.
 
 ## Aposentadoria
 
@@ -47,6 +50,13 @@ manutenção   = níveis das instalações × maintenancePerFacilityLevel
 saldo        = patrocínio − folha − manutenção
 ```
 
+Para o **clube do jogador**, o avanço também computa inscrições, viagens e premiações das
+competições disputadas (`src/domain/economy/ClubCompetitionFinances.ts`) e as lança no
+**extrato** (`ClubLedger`/`FinancialTransaction`). Melhorias de instalação e contratação de
+treinador debitam a reserva e registram a transação no mesmo instante. Invariante: a reserva
+final do clube é sempre a reserva inicial mais a soma do extrato — o valor exibido deriva da
+mesma regra usada na simulação.
+
 ## Loop de temporada
 
 `AdvanceSeasonService` produz um **novo** Mundo (sem mutar o original) e um
@@ -54,13 +64,19 @@ relatório: envelhece e desenvolve/declina cada atleta, processa aposentadorias
 (removendo atleta, vínculo com o clube e contrato), atualiza a reserva de cada
 clube pelo saldo e avança o calendário em um ano.
 
-## Instalações: recrutamento e recuperação
+## Instalações: treino, recuperação e recrutamento
 
-- **Recrutamento** (`facilities.recruitment`): tem função real — distribui a classe
-  anual de jovens entre os clubes do país (clubes com melhor recrutamento captam mais).
-- **Recuperação** (`facilities.recovery`): **explicitamente fora do MVP**. Como não há
-  fadiga nem lesões modeladas, esta instalação ainda não produz efeito; entrará quando
-  esses sistemas existirem.
+Cada instalação (0–100) é melhorável pelo jogador com **custo, duração e limite**
+(`src/config/balance/facilities.ts`, regras puras em `src/domain/club/facilityUpgrade.ts`);
+a melhoria só sobe de nível ao concluir (nunca instantânea/gratuita) e a manutenção cresce
+com o nível.
+
+- **Treino** (`facilities.training`): acelera a progressão (fatorInfraestrutura).
+- **Recuperação** (`facilities.recovery`): recupera a **condição** dos atletas que
+  **descansam** (`restConditionRecoveryPerLevel`). A prevenção de fadiga/lesões plena
+  entra quando esses sistemas existirem.
+- **Recrutamento** (`facilities.recruitment`): distribui a classe anual de jovens entre os
+  clubes do país (clubes com melhor recrutamento captam mais).
 
 ## Novidades no Mundo
 

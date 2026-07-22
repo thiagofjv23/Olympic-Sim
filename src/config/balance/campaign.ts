@@ -32,3 +32,6 @@ export const DEFAULT_CONTRACT: ContractConfig = {
  * olímpica começa no ano 2 — ver visão, seção 3).
  */
 export const OLYMPIC_QUALIFICATION_WINDOW: readonly number[] = [2, 3, 4];
+
+/** Treinadores agentes livres disponíveis no mercado no início da campanha. */
+export const FREE_AGENT_COACH_POOL = 6;

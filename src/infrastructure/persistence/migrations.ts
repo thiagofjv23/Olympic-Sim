@@ -1,9 +1,12 @@
-import { wrapWorldIntoCampaign } from '@/domain/campaign/CampaignState';
+import {
+  wrapWorldIntoCampaign,
+  type CampaignState,
+} from '@/domain/campaign/CampaignState';
 import type { GameSave } from '@/domain/save/GameSave';
 import type { World } from '@/domain/world/World';
 
 /** Versão atual do schema de Save. Incrementar a cada mudança incompatível. */
-export const CURRENT_SCHEMA_VERSION = 2;
+export const CURRENT_SCHEMA_VERSION = 3;
 
 /**
  * Migração de Save: transforma o payload da versão `toVersion - 1` para `toVersion`.
@@ -39,6 +42,22 @@ export const SAVE_MIGRATIONS: Readonly<Record<number, SaveMigration>> = {
       createdAt: v1.createdAt,
       updatedAt: v1.updatedAt,
       campaign: wrapWorldIntoCampaign(v1.world, v1.playerClubId, v1.seed, v1.name),
+    };
+  },
+  // v2 → v3: gestão do clube (diretrizes de atletas + melhorias de instalação).
+  // Campos novos começam vazios; nada mais muda.
+  3: (save) => {
+    const v2 = save as GameSave;
+    const campaign = v2.campaign as CampaignState & Partial<Pick<CampaignState, 'athleteDirectives' | 'facilityUpgrades'>>;
+    return {
+      ...v2,
+      schemaVersion: 3,
+      campaign: {
+        ...campaign,
+        schemaVersion: 3,
+        athleteDirectives: campaign.athleteDirectives ?? [],
+        facilityUpgrades: campaign.facilityUpgrades ?? [],
+      },
     };
   },
 };

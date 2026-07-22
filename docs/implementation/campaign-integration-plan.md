@@ -574,3 +574,62 @@ Testes de aceite: `tests/simulation/qualification-marks.test.ts` (limites da jan
 não-substituição por marca melhor fora dela) e `tests/simulation/olympic-qualification.test.ts`
 (`markWithinQualificationWindow` nos quatro limites + `qualify` classificando só quando a
 marca está dentro da janela).
+
+## 17. Addendum — etapa 5 (primeiro loop jogável de administração do clube)
+
+Esta etapa tornou o clube **jogável de fato**: escolha do clube, gestão de treinadores,
+diretrizes de atletas, melhorias de instalação e um extrato financeiro completo — tudo
+integrado ao `CampaignState` (schema **v3**), executado pelo fluxo real de avanço,
+persistido no save e acessível pela interface (`ClubPage` em abas + `MenuPage`).
+
+### 17.1. Nova campanha — escolha do clube
+
+`createCampaign(seed, name, clubId?)` recebe o clube controlado; a interface **exige**
+escolha explícita (`selectableClubs(world)` mostra país, prestígio, orçamento, instalações,
+treinador e tamanho do elenco). Não se seleciona `clubs[0]` automaticamente. O Mundo da
+campanha passa a incluir um **mercado inicial de treinadores agentes livres**
+(`generateCampaignWorld`, PRNG dedicado que não perturba a geração determinística do Mundo).
+
+### 17.2. Treinadores
+
+`ClubManagementService` implementa contratar (com luvas = múltiplo do salário anual),
+demitir (devolve ao mercado e limpa designações), renovar e **designar** treinadores a
+atletas individuais ou a uma modalidade inteira. A progressão passou a usar o **treinador
+designado** por atleta (sobrepondo o do clube) e a **especialidade**: fora do esporte do
+treinador o desenvolvimento rende menos (`OFF_SPECIALTY_PENALTY` em `coachFactorFor`).
+
+### 17.3. Atletas (diretrizes)
+
+Por atleta do clube: **prova principal** (só disputa essa prova; validada contra o
+esporte/gênero), **treinador designado** e **competir/descansar**. Descansar exclui o
+atleta das competições da temporada, não rende experiência e recupera condição pela
+instalação de recuperação. A interface exibe contrato, salário, resultados e evolução;
+**nunca** `hidden.truePotential` nem `hidden.starFactor`.
+
+### 17.4. Instalações
+
+Melhoria com **custo** (pago ao iniciar, debitado da reserva e lançado no extrato),
+**nível-alvo** limitado pelo máximo, e **duração** — a instalação só sobe de nível quando a
+melhoria conclui (nunca instantânea/gratuita). Efeitos documentados: treino → progressão;
+recuperação → recuperação de condição de quem descansa; recrutamento → peso na captação de
+jovens (`docs/game-design`, config em `src/config/balance/facilities.ts`).
+
+### 17.5. Finanças
+
+Extrato por clube (`ClubLedger`/`FinancialTransaction`) com receitas e despesas separadas
+por categoria: patrocínio, salários, manutenção, inscrições, viagens, premiações,
+transferências, melhorias e contratação de treinador. **Todo valor deriva das mesmas
+regras da simulação** — inscrições/viagens/premiações vêm de `ClubCompetitionFinances`, e a
+reserva final do clube é sempre igual à reserva inicial mais a soma do extrato (invariante
+verificado em teste).
+
+Fonte única e consistência: as ações do jogador que gastam dinheiro **debitam a reserva e
+registram a transação juntas** (`ClubManagementService.chargeClub`); o avanço acrescenta ao
+extrato do clube do jogador as linhas de competição derivadas dos mesmos valores usados no
+saldo.
+
+Testes de aceite: `tests/integration/club-management.test.ts` (uma ação do jogador por
+teste: escolha do clube, contratar/demitir/renovar/designar treinador, treinador aplicado à
+progressão, prova principal, competir/descansar, melhoria de instalação com custo/duração/
+limite, e consistência + categorias do extrato) e `tests/simulation/club-management-rules.test.ts`
+(especialidade do treinador, regras de melhoria e finanças de competição).

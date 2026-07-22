@@ -2,6 +2,7 @@ import {
   AdvanceSeasonService,
   type ClubSeasonFinances,
   type SeasonConfig,
+  type SeasonProgressionContext,
 } from '@/application/services/AdvanceSeasonService';
 import { BuildEntryListService } from '@/application/services/BuildEntryListService';
 import { OlympicGamesService, type OlympicEventProgram } from '@/application/services/OlympicGamesService';
@@ -14,6 +15,12 @@ import {
   type CampaignHistoryRuntime,
 } from '@/application/campaign/campaignHistory';
 import { accumulateWindowMarks } from '@/domain/campaign/qualificationMarks';
+import { coachOf, primaryEventOf } from '@/domain/campaign/athleteDirectives';
+import {
+  entryFeeFor,
+  prizeMoneyFor,
+  travelCostFor,
+} from '@/domain/economy/ClubCompetitionFinances';
 import { AthleteGenerator } from '@/domain/athlete/AthleteGenerator';
 import type { Athlete, CompetitionGender } from '@/domain/athlete/Athlete';
 import type { Club } from '@/domain/club/Club';
@@ -31,8 +38,10 @@ import {
   emptyOlympicQualification,
   olympicCycleYearFor,
   type CampaignState,
+  type AthleteDirective,
   type ClubLedger,
   type EventQualification,
+  type FacilityUpgrade,
   type FinancialTransaction,
   type NotificationEntry,
   type OlympicCycleWindow,
@@ -112,7 +121,15 @@ export class AdvanceCampaignSeasonService {
     const cycleYear = state.olympicCycleYear;
     const cycleIndex = cycleIndexFor(seasonNumber);
     const window = buildCycleWindow(cycleIndex);
-    const baseWorld = state.world;
+
+    // Diretrizes do jogador: quem descansa e melhorias de instalação concluídas.
+    const directives = state.athleteDirectives;
+    const restingIds = new Set(
+      directives.filter((d) => d.participation === 'REST').map((d) => d.athleteId),
+    );
+    const facilityUpgrade = this.processFacilityUpgrades(state.world, state.facilityUpgrades);
+    const baseWorld = facilityUpgrade.world;
+
     const continentByCountry = new Map(baseWorld.countries.map((c) => [c.id, c.continentId]));
     const athletesById = new Map(baseWorld.athletes.map((a) => [a.id, a]));
     const olympicNotifications: NotificationEntry[] = [];
@@ -120,7 +137,8 @@ export class AdvanceCampaignSeasonService {
     // 1. Resolver decisões pendentes do jogador (auto-resolvidas nesta etapa).
     // As decisões existem como dados; a escolha via interface fica para outra etapa.
 
-    // 2-3. Competições programadas + consequências históricas.
+    // 2-3. Competições programadas + consequências históricas. Atletas do jogador
+    // que descansam não são inscritos; com prova principal escolhida, competem só nela.
     const wc = this.runWorldChampionships(
       baseWorld,
       history,
@@ -128,9 +146,13 @@ export class AdvanceCampaignSeasonService {
       seasonNumber,
       continentByCountry,
       athletesById,
+      { directives, playerClubId: state.playerClubId, restingIds },
     );
     const allResults = [...state.results, ...wc.results];
     const allCompetitions = [...state.competitions, ...wc.competitions];
+    // Resultados/competições apenas desta temporada (para as finanças de competição).
+    const seasonResults = [...wc.results];
+    const seasonCompetitions = [...wc.competitions];
 
     // 4. Rankings mundiais acumulados (para exibição).
     let rankings = this.rebuildRankings(allResults, allCompetitions);
@@ -184,6 +206,8 @@ export class AdvanceCampaignSeasonService {
       );
       allResults.push(...olympic.results);
       allCompetitions.push(...olympic.competitions);
+      seasonResults.push(...olympic.results);
+      seasonCompetitions.push(...olympic.competitions);
       rankings = this.rebuildRankings(allResults, allCompetitions);
       olympicNotifications.push(
         ...this.medalNotifications(
@@ -197,7 +221,22 @@ export class AdvanceCampaignSeasonService {
     }
 
     // 7-8 (parte). Progressão, declínio, aposentadoria e finanças; avança a data.
-    const { world: advancedWorld, report } = this.advance.execute(baseWorld, SEASON_CONFIG, seasonRng);
+    // O treinador designado (diretriz) sobrepõe o do clube; quem descansa não ganha
+    // experiência e recupera condição pela instalação de recuperação.
+    const coachById = new Map(baseWorld.coaches.map((c) => [c.id, c]));
+    const progressionContext: SeasonProgressionContext = {
+      coachForAthlete: (athlete) => {
+        const coachId = coachOf(directives, athlete.id);
+        return coachId ? coachById.get(coachId) : undefined;
+      },
+      isResting: (athleteId) => restingIds.has(athleteId),
+    };
+    const { world: advancedWorld, report } = this.advance.execute(
+      baseWorld,
+      SEASON_CONFIG,
+      seasonRng,
+      progressionContext,
+    );
 
     // 12. Aposentados: arquivar (não apagar) e avaliar Hall da Fama.
     const retiredAthletes: RetiredAthlete[] = report.retiredAthletes.map((athlete) => {
@@ -220,12 +259,25 @@ export class AdvanceCampaignSeasonService {
     // 13. Nova classe anual de jovens (distribuída pela infraestrutura de recrutamento).
     const afterYouth = this.generateYouth(afterMarket.world, generationRng, ids);
 
-    // 11. Finanças da temporada.
-    const financialHistory = this.mergeFinances(
-      state.financialHistory,
-      report.clubFinances,
+    // 11. Finanças da temporada: patrocínio/folha/manutenção de todos os clubes e,
+    // para o clube do jogador, inscrições, viagens e premiações das competições.
+    const playerCompetition = this.computePlayerCompetitionFinances(
+      state.playerClubId,
+      athletesById,
+      seasonResults,
+      seasonCompetitions,
+    );
+    const financialHistory = this.appendPlayerCompetitionLedger(
+      this.mergeFinances(state.financialHistory, report.clubFinances, seasonNumber, baseWorld.currentDate),
+      state.playerClubId,
+      playerCompetition,
       seasonNumber,
       baseWorld.currentDate,
+    );
+    const finalWorld = this.applyPlayerCompetitionNet(
+      afterYouth.world,
+      state.playerClubId,
+      playerCompetition,
     );
 
     // 15. Notificações e decisões para a temporada seguinte.
@@ -247,9 +299,9 @@ export class AdvanceCampaignSeasonService {
 
     return {
       ...state,
-      world: afterYouth.world,
+      world: finalWorld,
       season: {
-        year: afterYouth.world.currentDate.year,
+        year: finalWorld.currentDate.year,
         seasonNumber: nextSeasonNumber,
         phase: 'PRE_SEASON',
       },
@@ -261,6 +313,7 @@ export class AdvanceCampaignSeasonService {
       olympicQualification,
       retiredAthletes: [...state.retiredAthletes, ...retiredAthletes],
       financialHistory,
+      facilityUpgrades: facilityUpgrade.upgrades,
       notifications,
       pendingDecisions,
       rng: {
@@ -292,6 +345,7 @@ export class AdvanceCampaignSeasonService {
     seasonNumber: number,
     continentByCountry: Map<string, string>,
     athletesById: Map<string, Athlete>,
+    player: { directives: readonly AthleteDirective[]; playerClubId: string; restingIds: Set<string> },
   ): {
     results: CompetitionResult[];
     competitions: CampaignState['competitions'];
@@ -305,7 +359,8 @@ export class AdvanceCampaignSeasonService {
 
     for (const event of MVP_EVENTS) {
       const template = this.templateFor(event.engine);
-      const entries = this.entry.execute(world.athletes, event, template);
+      const eligible = this.eligibleAthletesFor(world.athletes, event, player);
+      const entries = this.entry.execute(eligible, event, template);
       if (entries.length < 2) continue;
 
       const editionId = `wc-${year}-${event.id}`;
@@ -333,6 +388,46 @@ export class AdvanceCampaignSeasonService {
       marks: this.computeSeasonBestMarks(results, seasonNumber, world.currentDate),
       recordBreaks,
     };
+  }
+
+  /**
+   * Filtra os atletas elegíveis a uma prova conforme as diretrizes do jogador: os
+   * de outros clubes seguem o padrão; os do jogador que descansam ficam de fora, e os
+   * com prova principal escolhida só disputam essa prova.
+   */
+  private eligibleAthletesFor(
+    athletes: Athlete[],
+    event: SportEvent,
+    player: { directives: readonly AthleteDirective[]; playerClubId: string; restingIds: Set<string> },
+  ): Athlete[] {
+    return athletes.filter((a) => {
+      if (a.clubId !== player.playerClubId) return true;
+      if (player.restingIds.has(a.id)) return false;
+      const primary = primaryEventOf(player.directives, a.id);
+      return primary === undefined || primary === event.id;
+    });
+  }
+
+  /** Aplica as melhorias de instalação concluídas; devolve as ainda em andamento. */
+  private processFacilityUpgrades(
+    world: World,
+    upgrades: FacilityUpgrade[],
+  ): { world: World; upgrades: FacilityUpgrade[] } {
+    if (upgrades.length === 0) return { world, upgrades };
+    const clubsById = new Map(
+      world.clubs.map((c) => [c.id, { ...c, facilities: { ...c.facilities } }]),
+    );
+    const remaining: FacilityUpgrade[] = [];
+    for (const upgrade of upgrades) {
+      const left = upgrade.seasonsRemaining - 1;
+      if (left > 0) {
+        remaining.push({ ...upgrade, seasonsRemaining: left });
+        continue;
+      }
+      const club = clubsById.get(upgrade.clubId);
+      if (club) club.facilities[upgrade.facility] = upgrade.targetLevel;
+    }
+    return { world: { ...world, clubs: [...clubsById.values()] }, upgrades: remaining };
   }
 
   private computeSeasonBestMarks(results: CompetitionResult[], seasonNumber: number, date: GameDate): SeasonBestMark[] {
@@ -673,6 +768,72 @@ export class AdvanceCampaignSeasonService {
       push('MAINTENANCE', -finance.maintenance);
       byClub.set(finance.clubId, ledger);
     }
+    return [...byClub.values()];
+  }
+
+  /**
+   * Finanças de competição do clube do jogador na temporada: inscrições, viagens e
+   * premiações, derivadas das mesmas regras de economia usadas na simulação.
+   */
+  private computePlayerCompetitionFinances(
+    playerClubId: string,
+    athletesById: Map<string, Athlete>,
+    results: CompetitionResult[],
+    competitions: CampaignState['competitions'],
+  ): { entryFees: number; travel: number; prizes: number } {
+    const templateByEdition = new Map(competitions.map((c) => [c.editionId, c.templateId]));
+    let entryFees = 0;
+    let travel = 0;
+    let prizes = 0;
+    for (const result of results) {
+      const template = this.resolveTemplate(templateByEdition.get(result.editionId) ?? 'world-championship');
+      const playerStandings = result.standings.filter(
+        (s) => athletesById.get(s.athleteId)?.clubId === playerClubId,
+      );
+      if (playerStandings.length === 0) continue;
+      entryFees += entryFeeFor(playerStandings.length, template);
+      travel += travelCostFor(playerStandings.length, DEFAULT_ECONOMY);
+      for (const standing of playerStandings) {
+        prizes += prizeMoneyFor(standing.position, template, DEFAULT_ECONOMY);
+      }
+    }
+    return { entryFees, travel, prizes };
+  }
+
+  /** Aplica o saldo de competição (premiações − inscrições − viagens) à reserva do clube. */
+  private applyPlayerCompetitionNet(
+    world: World,
+    playerClubId: string,
+    finances: { entryFees: number; travel: number; prizes: number },
+  ): World {
+    const net = finances.prizes - finances.entryFees - finances.travel;
+    if (net === 0) return world;
+    const clubs = world.clubs.map((c) =>
+      c.id === playerClubId ? { ...c, financialReserve: c.financialReserve + net } : c,
+    );
+    return { ...world, clubs };
+  }
+
+  /** Registra no extrato do clube do jogador as linhas de inscrição, viagem e premiação. */
+  private appendPlayerCompetitionLedger(
+    history: ClubLedger[],
+    playerClubId: string,
+    finances: { entryFees: number; travel: number; prizes: number },
+    seasonNumber: number,
+    date: GameDate,
+  ): ClubLedger[] {
+    const lines: FinancialTransaction[] = [];
+    if (finances.entryFees > 0) lines.push({ seasonNumber, category: 'ENTRY_FEES', amount: -finances.entryFees, date });
+    if (finances.travel > 0) lines.push({ seasonNumber, category: 'TRAVEL', amount: -finances.travel, date });
+    if (finances.prizes > 0) lines.push({ seasonNumber, category: 'PRIZE_MONEY', amount: finances.prizes, date });
+    if (lines.length === 0) return history;
+
+    const byClub = new Map(
+      history.map((ledger) => [ledger.clubId, { ...ledger, transactions: [...ledger.transactions] }]),
+    );
+    const ledger = byClub.get(playerClubId) ?? { clubId: playerClubId, transactions: [] };
+    ledger.transactions.push(...lines);
+    byClub.set(playerClubId, ledger);
     return [...byClub.values()];
   }
 

@@ -1046,6 +1046,23 @@ Instalação que melhora descoberta e avaliação de atletas.
 Nome recomendado no código:
 
 RecruitmentCenter
+Melhoria de instalação
+Investimento do jogador que eleva o nível de uma Instalação. Nunca é instantânea nem
+gratuita: tem custo (pago ao iniciar), nível-alvo limitado pelo máximo da instalação e
+duração em temporadas — a instalação só sobe de nível quando a melhoria conclui.
+
+Nome recomendado no código:
+
+FacilityUpgrade
+Diretriz do atleta
+Escolhas do jogador para um atleta do seu clube, persistidas entre temporadas e que
+dirigem a simulação: prova principal, treinador designado e se o atleta compete ou
+descansa (descansar não rende experiência e recupera condição pela instalação de
+recuperação).
+
+Nome recomendado no código:
+
+AthleteDirective
 Identidade do clube
 Conjunto de características históricas e estratégicas do Clube.
 
@@ -2140,7 +2157,11 @@ Nome recomendado no código:
 
 FinancialTransaction
 Categoria financeira
-Classificação de uma Transação financeira.
+Classificação de uma Transação financeira. Receitas: patrocínio (SPONSORSHIP),
+premiações (PRIZE_MONEY). Despesas: salários (PAYROLL), manutenção (MAINTENANCE),
+inscrições (ENTRY_FEES), viagens (TRAVEL), transferências (TRANSFER), melhorias de
+instalação (FACILITY_UPGRADE) e contratação de treinador (COACH_FEE). Todo valor exibido
+deriva das mesmas regras de economia usadas na simulação.
 
 Nome recomendado no código:
 

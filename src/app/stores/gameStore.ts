@@ -1,14 +1,55 @@
 import { defineStore } from 'pinia';
 import { computed, shallowRef } from 'vue';
 import { AdvanceCampaignSeasonService } from '@/application/campaign/AdvanceCampaignSeasonService';
-import { createCampaign } from '@/application/campaign/createCampaign';
+import { ClubManagementService } from '@/application/campaign/ClubManagementService';
+import {
+  createCampaign,
+  generateCampaignWorld,
+  selectableClubs,
+  type SelectableClub,
+} from '@/application/campaign/createCampaign';
 import type { SaveManager } from '@/application/services/SaveManager';
-import type { CampaignState } from '@/domain/campaign/CampaignState';
+import type {
+  AthleteParticipation,
+  CampaignState,
+  FinancialCategory,
+  FinancialTransaction,
+} from '@/domain/campaign/CampaignState';
+import { directiveFor } from '@/domain/campaign/athleteDirectives';
+import type { Coach } from '@/domain/coach/Coach';
+import type { Contract } from '@/domain/contract/Contract';
 import type { GameSaveMetadata } from '@/domain/save/GameSave';
 import { buildMedalTable } from '@/domain/olympics/MedalTable';
+import {
+  isAtMaxLevel,
+  nextTargetLevel,
+  upgradeCost,
+} from '@/domain/club/facilityUpgrade';
+import { DEFAULT_FACILITIES, type FacilityKind } from '@/config/balance/facilities';
 import { OLYMPIC_TEMPLATE_BASE } from '@/config/olympics/olympicConfig';
 
 const DEFAULT_SEED = 42;
+
+/** Informação de uma instalação e sua próxima melhoria (para a interface). */
+export interface FacilityUpgradeInfo {
+  facility: FacilityKind;
+  current: number;
+  targetLevel: number;
+  cost: number;
+  durationSeasons: number;
+  maxLevel: number;
+  atMax: boolean;
+  inProgress: boolean;
+}
+
+/** Uma colocação do atleta em uma competição (para a aba de resultados/evolução). */
+export interface AthleteResult {
+  editionId: string;
+  eventId: string;
+  seasonNumber: number;
+  position: number;
+  value?: number;
+}
 
 /**
  * Estado central da campanha. Guarda um único `CampaignState` serializável e expõe
@@ -17,6 +58,7 @@ const DEFAULT_SEED = 42;
  */
 export const useGameStore = defineStore('game', () => {
   const advanceSeasonService = new AdvanceCampaignSeasonService();
+  const management = new ClubManagementService();
   const state = shallowRef<CampaignState>(createCampaign(DEFAULT_SEED));
   let saveManager: SaveManager | null = null;
 
@@ -32,6 +74,27 @@ export const useGameStore = defineStore('game', () => {
   const seasonsPlayed = computed(() => state.value.season.seasonNumber);
   const currentYear = computed(() => state.value.world.currentDate.year);
   const olympicCycleYear = computed(() => state.value.olympicCycleYear);
+
+  const playerClub = computed(() =>
+    state.value.world.clubs.find((c) => c.id === state.value.playerClubId),
+  );
+
+  /** Elenco do clube do jogador, do maior para o menor potencial estimado. */
+  const roster = computed(() =>
+    state.value.world.athletes
+      .filter((a) => a.clubId === state.value.playerClubId)
+      .sort((a, b) => b.estimatedPotential - a.estimatedPotential),
+  );
+
+  /** Treinadores contratados pelo clube do jogador. */
+  const playerCoaches = computed(() =>
+    state.value.world.coaches.filter((c) => c.clubId === state.value.playerClubId),
+  );
+
+  /** Treinadores agentes livres disponíveis para contratação. */
+  const availableCoaches = computed(() =>
+    state.value.world.coaches.filter((c) => !c.clubId),
+  );
 
   /** Índice da última temporada disputada (ou -1 se nenhuma). */
   const lastSeasonPlayed = computed(() => state.value.season.seasonNumber - 1);
@@ -69,14 +132,128 @@ export const useGameStore = defineStore('game', () => {
     return buildMedalTable(state.value.results.filter((r) => editions.has(r.editionId)));
   });
 
-  // --- ações ---
-  function newGame(nextSeed: number): void {
-    state.value = createCampaign(nextSeed);
+  /** Extrato financeiro do clube do jogador. */
+  const playerLedger = computed<FinancialTransaction[]>(
+    () => state.value.financialHistory.find((l) => l.clubId === state.value.playerClubId)?.transactions ?? [],
+  );
+
+  /** Totais por categoria, separando receitas de despesas. */
+  const financialSummary = computed(() => {
+    const revenues = new Map<FinancialCategory, number>();
+    const expenses = new Map<FinancialCategory, number>();
+    for (const tx of playerLedger.value) {
+      const bucket = tx.amount >= 0 ? revenues : expenses;
+      bucket.set(tx.category, (bucket.get(tx.category) ?? 0) + Math.abs(tx.amount));
+    }
+    const totalRevenue = [...revenues.values()].reduce((s, v) => s + v, 0);
+    const totalExpense = [...expenses.values()].reduce((s, v) => s + v, 0);
+    return { revenues, expenses, totalRevenue, totalExpense, net: totalRevenue - totalExpense };
+  });
+
+  // --- consultas por atleta (para a interface) ---
+
+  function directive(athleteId: string) {
+    return directiveFor(state.value.athleteDirectives, athleteId);
+  }
+
+  function athleteContract(athleteId: string): Contract | undefined {
+    return state.value.world.contracts.find(
+      (c) => c.party === 'ATHLETE' && c.personId === athleteId,
+    );
+  }
+
+  function coachById(coachId: string | undefined): Coach | undefined {
+    if (!coachId) return undefined;
+    return state.value.world.coaches.find((c) => c.id === coachId);
+  }
+
+  /** Colocações do atleta ao longo da campanha (contrato/resultados/evolução). */
+  function athleteResults(athleteId: string): AthleteResult[] {
+    const seasonByEdition = new Map(
+      state.value.competitions.map((c) => [c.editionId, c.seasonNumber]),
+    );
+    const results: AthleteResult[] = [];
+    for (const result of state.value.results) {
+      const standing = result.standings.find((s) => s.athleteId === athleteId);
+      if (!standing) continue;
+      results.push({
+        editionId: result.editionId,
+        eventId: result.eventId,
+        seasonNumber: seasonByEdition.get(result.editionId) ?? -1,
+        position: standing.position,
+        value: standing.value,
+      });
+    }
+    return results.sort((a, b) => a.seasonNumber - b.seasonNumber);
+  }
+
+  /** Informação de melhoria de cada instalação do clube do jogador. */
+  const facilityUpgradeInfos = computed<FacilityUpgradeInfo[]>(() => {
+    const club = playerClub.value;
+    if (!club) return [];
+    return (Object.keys(DEFAULT_FACILITIES) as FacilityKind[]).map((facility) => {
+      const rule = DEFAULT_FACILITIES[facility];
+      const current = club.facilities[facility];
+      const targetLevel = nextTargetLevel(current, rule);
+      return {
+        facility,
+        current,
+        targetLevel,
+        cost: upgradeCost(targetLevel, rule),
+        durationSeasons: rule.durationSeasons,
+        maxLevel: rule.maxLevel,
+        atMax: isAtMaxLevel(current, rule),
+        inProgress: state.value.facilityUpgrades.some(
+          (u) => u.clubId === club.id && u.facility === facility,
+        ),
+      };
+    });
+  });
+
+  // --- ações: nova campanha ---
+
+  /** Lista os clubes selecionáveis de um mundo gerado por `nextSeed` (sem iniciar). */
+  function previewClubs(nextSeed: number): SelectableClub[] {
+    return selectableClubs(generateCampaignWorld(nextSeed));
+  }
+
+  /** Inicia uma nova campanha; o clube controlado é escolhido pelo jogador. */
+  function newGame(nextSeed: number, clubId?: string): void {
+    state.value = createCampaign(nextSeed, `Campanha #${nextSeed}`, clubId);
   }
 
   function advanceSeason(): void {
     state.value = advanceSeasonService.execute(state.value);
   }
+
+  // --- ações: gestão do clube (delegam ao serviço; erros propagam à interface) ---
+
+  function setPrimaryEvent(athleteId: string, eventId: string | undefined): void {
+    state.value = management.setPrimaryEvent(state.value, athleteId, eventId);
+  }
+  function assignCoach(athleteId: string, coachId: string | undefined): void {
+    state.value = management.assignCoach(state.value, athleteId, coachId);
+  }
+  function assignCoachToSport(coachId: string, sportId: string): void {
+    state.value = management.assignCoachToSport(state.value, coachId, sportId);
+  }
+  function setParticipation(athleteId: string, participation: AthleteParticipation): void {
+    state.value = management.setParticipation(state.value, athleteId, participation);
+  }
+  function hireCoach(coachId: string): void {
+    state.value = management.hireCoach(state.value, coachId);
+  }
+  function fireCoach(coachId: string): void {
+    state.value = management.fireCoach(state.value, coachId);
+  }
+  function renewCoach(coachId: string): void {
+    state.value = management.renewCoach(state.value, coachId);
+  }
+  function startFacilityUpgrade(facility: FacilityKind): void {
+    state.value = management.startFacilityUpgrade(state.value, facility);
+  }
+
+  // --- ações: persistência ---
 
   async function saveCampaign(name?: string): Promise<void> {
     if (!saveManager) throw new Error('Persistência não configurada.');
@@ -106,16 +283,36 @@ export const useGameStore = defineStore('game', () => {
     world,
     seed,
     playerClubId,
+    playerClub,
     seasonsPlayed,
     currentYear,
     olympicCycleYear,
+    roster,
+    playerCoaches,
+    availableCoaches,
     lastRetirements,
     latestResults,
     activeWorldRecords,
     medalTable,
+    playerLedger,
+    financialSummary,
+    facilityUpgradeInfos,
+    directive,
+    athleteContract,
+    coachById,
+    athleteResults,
     configurePersistence,
+    previewClubs,
     newGame,
     advanceSeason,
+    setPrimaryEvent,
+    assignCoach,
+    assignCoachToSport,
+    setParticipation,
+    hireCoach,
+    fireCoach,
+    renewCoach,
+    startFacilityUpgrade,
     saveCampaign,
     listSaves,
     loadCampaign,

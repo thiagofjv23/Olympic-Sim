@@ -15,12 +15,24 @@ import type { RandomGenerator } from '@/domain/simulation/RandomGenerator';
 import type { EconomyConfig } from '@/config/economy/economy';
 import type { ProgressionConfig } from '@/config/balance/progression';
 import { addDays, DAYS_PER_YEAR } from '@/shared/dates/GameDate';
+import { clamp } from '@/shared/math/clamp';
 
 export interface SeasonConfig {
   ageCurve: AgeCurve;
   progression: ProgressionConfig;
   retirement: RetirementConfig;
   economy: EconomyConfig;
+}
+
+/**
+ * Contexto opcional dirigido pelas diretrizes do jogador. Sem contexto, o serviço
+ * mantém o comportamento padrão (treinador do clube; todos competem).
+ */
+export interface SeasonProgressionContext {
+  /** Treinador designado a um atleta (sobrepõe o treinador do clube). */
+  coachForAthlete?(athlete: Athlete): Coach | undefined;
+  /** O atleta está descansando nesta temporada (não compete)? */
+  isResting?(athleteId: string): boolean;
 }
 
 export interface ClubSeasonFinances {
@@ -51,6 +63,7 @@ export class AdvanceSeasonService {
     world: World,
     config: SeasonConfig,
     rng: RandomGenerator,
+    context: SeasonProgressionContext = {},
   ): { world: World; report: SeasonReport } {
     const coachByClub = this.indexCoachesByClub(world.coaches);
     const clubById = new Map(world.clubs.map((club) => [club.id, club]));
@@ -62,17 +75,34 @@ export class AdvanceSeasonService {
     for (const athlete of world.athletes) {
       const aged: Athlete = { ...athlete, age: athlete.age + 1 };
       const club = aged.clubId ? clubById.get(aged.clubId) : undefined;
-      const coach = aged.clubId ? coachByClub.get(aged.clubId) : undefined;
+      const coach =
+        context.coachForAthlete?.(aged) ?? (aged.clubId ? coachByClub.get(aged.clubId) : undefined);
+      const resting = context.isResting?.(athlete.id) ?? false;
 
-      const progressed = progressAthlete(
+      let progressed = progressAthlete(
         aged,
         config.ageCurve,
         {
           coachFactor: coachFactorFor(coach, aged, config.ageCurve),
           facilityFactor: facilityFactorFor(club?.facilities.training ?? 50),
+          competed: !resting,
         },
         config.progression,
       );
+
+      // Efeito da instalação de Recuperação: quem descansa recupera condição.
+      if (resting && club) {
+        const gap = 100 - progressed.attributes.condition;
+        const recovered =
+          gap * club.facilities.recovery * config.progression.restConditionRecoveryPerLevel;
+        progressed = {
+          ...progressed,
+          attributes: {
+            ...progressed.attributes,
+            condition: clamp(progressed.attributes.condition + recovered, 0, 100),
+          },
+        };
+      }
 
       if (decidesToRetire(progressed, config.ageCurve, config.retirement, rng)) {
         retiredAthleteIds.push(progressed.id);

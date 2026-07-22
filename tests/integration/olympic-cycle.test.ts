@@ -103,9 +103,11 @@ describe('ciclo olímpico completo', () => {
   });
 
   it('gera notificações de classificação para o clube do jogador', () => {
-    const state = advance(createCampaign(2024), 4);
+    // Seed determinística em que o clube inicial exercita os três tipos, inclusive o
+    // limite do país (a progressão sensível à especialidade do treinador desloca quem
+    // classifica; 2025 mantém entrada na zona, confirmação e limite do país).
+    const state = advance(createCampaign(2025), 4);
     const kinds = new Set(state.notifications.map((n) => n.kind));
-    // Tipos determinísticos para esta seed (entrada na zona, confirmação, limite do país).
     expect(kinds).toContain('QUALIFICATION_ZONE_IN');
     expect(kinds).toContain('QUALIFICATION_CONFIRMED');
     expect(kinds).toContain('COUNTRY_LIMIT');
