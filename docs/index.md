@@ -30,6 +30,9 @@ trajetórias que terminam em recordes e medalhas.
   (Fase 8): valor de mercado, IA de clubes, campanhas e simulações massivas.
 - [`technical/interface.md`](technical/interface.md) — Interface final (Fase 9):
   estado Pinia, navegação mobile de cinco abas e telas dedicadas.
+- [`implementation/campaign-integration-plan.md`](implementation/campaign-integration-plan.md)
+  — Plano canônico de integração da campanha: `CampaignState` serializável, fluxo de
+  temporada, ciclo olímpico, persistência/migração e matriz de integração.
 
 ## Estrutura planejada
 
