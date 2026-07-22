@@ -2058,11 +2058,13 @@ O registro do atleta não deve ser removido do banco.
 
 Retrato anual do atleta
 Registro serializável do estado **visível** de um atleta ao fim de uma temporada
-(idade, clube, treinador, aptidões, atributos visíveis, potencial estimado e diretriz
-de participação), usado para mostrar a evolução ao longo da carreira. Grava-se
-exatamente um por atleta a cada temporada; atletas aposentados conservam todos os
-anteriores. Nunca contém atributos ocultos, e a diferença entre temporadas é derivada
-dos próprios retratos (nunca armazenada em duplicidade).
+(idade, clube, treinador, aptidões, atributos visíveis, potencial estimado, diretriz
+de participação e se o atleta se aposentou naquela temporada — `retiredThisSeason`),
+usado para mostrar a evolução ao longo da carreira. Grava-se exatamente um por atleta
+processado na temporada — **inclusive quem se aposenta**, que recebe o retrato final
+antes de sair do elenco ativo; o aposentado conserva todos os anteriores e não recebe
+retratos posteriores. Nunca contém atributos ocultos, e a diferença entre temporadas é
+derivada dos próprios retratos (nunca armazenada em duplicidade).
 
 Nome recomendado no código:
 

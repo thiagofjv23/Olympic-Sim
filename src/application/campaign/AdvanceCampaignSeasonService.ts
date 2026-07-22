@@ -16,7 +16,10 @@ import {
 } from '@/application/campaign/campaignHistory';
 import { accumulateWindowMarks } from '@/domain/campaign/qualificationMarks';
 import { coachOf, primaryEventOf } from '@/domain/campaign/athleteDirectives';
-import { buildAthleteSnapshot } from '@/domain/campaign/AthleteSeasonSnapshot';
+import {
+  buildAthleteSnapshot,
+  type AthleteSeasonSnapshot,
+} from '@/domain/campaign/AthleteSeasonSnapshot';
 import {
   entryFeeFor,
   prizeMoneyFor,
@@ -300,20 +303,24 @@ export class AdvanceCampaignSeasonService {
       playerCompetition,
     );
 
-    // Evolução: um retrato anual (visível) por atleta ao fim da temporada, com o
-    // estado já progredido/declinado. Só campos que o jogador pode conhecer.
+    // Evolução: exatamente um retrato anual (visível) por atleta **processado** na
+    // temporada — sobreviventes e também quem se aposentou —, com o estado já
+    // progredido/declinado. Os aposentados recebem o retrato final antes de saírem do
+    // elenco ativo. Só campos que o jogador pode conhecer.
+    const snapshotFor = (athlete: Athlete, retiredThisSeason: boolean): AthleteSeasonSnapshot =>
+      buildAthleteSnapshot(athlete, {
+        season: seasonNumber,
+        year: finalWorld.currentDate.year,
+        createdAtGameDate: finalWorld.currentDate,
+        coachId: effectiveCoachIdByAthlete.get(athlete.id),
+        primaryEventId: primaryEventOf(directives, athlete.id),
+        directive: restingIds.has(athlete.id) ? 'REST' : 'COMPETE',
+        retiredThisSeason,
+      });
     const athleteSnapshots = [
       ...state.athleteSnapshots,
-      ...finalWorld.athletes.map((athlete) =>
-        buildAthleteSnapshot(athlete, {
-          season: seasonNumber,
-          year: finalWorld.currentDate.year,
-          createdAtGameDate: finalWorld.currentDate,
-          coachId: effectiveCoachIdByAthlete.get(athlete.id),
-          primaryEventId: primaryEventOf(directives, athlete.id),
-          directive: restingIds.has(athlete.id) ? 'REST' : 'COMPETE',
-        }),
-      ),
+      ...finalWorld.athletes.map((athlete) => snapshotFor(athlete, false)),
+      ...retiredAthletes.map((retired) => snapshotFor(retired.athlete, true)),
     ];
 
     // 15. Notificações e decisões para a temporada seguinte.

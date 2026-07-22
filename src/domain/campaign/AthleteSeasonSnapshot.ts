@@ -39,6 +39,8 @@ export interface AthleteSeasonSnapshot {
   };
   estimatedPotential: number;
   directive: AthleteParticipation;
+  /** O atleta se aposentou nesta temporada (último retrato da carreira)? */
+  retiredThisSeason: boolean;
   createdAtGameDate: GameDate;
 }
 
@@ -50,6 +52,7 @@ export interface SnapshotContext {
   coachId?: string;
   primaryEventId?: string;
   directive: AthleteParticipation;
+  retiredThisSeason: boolean;
 }
 
 /**
@@ -84,6 +87,7 @@ export function buildAthleteSnapshot(
     },
     estimatedPotential: athlete.estimatedPotential,
     directive: context.directive,
+    retiredThisSeason: context.retiredThisSeason,
     createdAtGameDate: context.createdAtGameDate,
   };
 }

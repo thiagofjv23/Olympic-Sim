@@ -662,3 +662,20 @@ uma temporada; cinco por atleta sobrevivente após cinco temporadas; aposentador
 os retratos; save/load preserva todos; a mesma seed produz retratos equivalentes; e o DTO
 não expõe atributo oculto (além de conferir treinador designado e diretriz de descanso no
 retrato).
+
+### 18.1. Correção — retrato final de quem se aposenta
+
+O retrato deixou de faltar na temporada da aposentadoria. Agora **todo atleta processado**
+na temporada recebe exatamente um retrato — os sobreviventes (a partir do Mundo final) e
+também os aposentados daquela temporada (a partir de `report.retiredAthletes`, que é o
+estado **já progredido/declinado** antes de sair do elenco ativo), com o treinador e a
+diretriz efetivos da temporada. O DTO ganhou `retiredThisSeason: boolean` — `false` para
+sobreviventes, `true` apenas no retrato final do aposentado. O aposentado conserva todos os
+retratos anteriores e **não** recebe novos nas temporadas seguintes. As fórmulas e
+probabilidades de aposentadoria **não** mudaram. A migração atual (v3→v4) continua válida.
+
+Testes de aceite (mesmo arquivo, bloco "retratos anuais na aposentadoria (etapa 6.1)"): o
+aposentado recebe o retrato da temporada final; ele contém os atributos pós-progressão/
+declínio; `retiredThisSeason` é `true` só no último; não há retratos posteriores à
+aposentadoria; save/load preserva o retrato final; e cada atleta tem no máximo um retrato
+por temporada.

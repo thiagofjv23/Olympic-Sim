@@ -39,12 +39,14 @@ describe('retratos anuais de evolução (AthleteSeasonSnapshot)', () => {
     const someId = base.world.athletes[0].id;
 
     const next = advance(base, 1);
-    // Um snapshot por atleta presente ao fim da temporada.
-    expect(next.athleteSnapshots.length).toBe(next.world.athletes.length);
+    // Um snapshot por atleta processado: sobreviventes (no Mundo) + aposentados.
+    const retiredThisSeason = next.athleteSnapshots.filter((s) => s.retiredThisSeason).length;
+    expect(next.athleteSnapshots.length).toBe(next.world.athletes.length + retiredThisSeason);
     const snaps = snapshotsOf(next, someId);
     expect(snaps).toHaveLength(1);
     expect(snaps[0].season).toBe(0);
     expect(snaps[0].year).toBe(next.world.currentDate.year);
+    expect(snaps[0].retiredThisSeason).toBe(false);
   });
 
   it('avançar cinco temporadas cria cinco snapshots por atleta sobrevivente', () => {
@@ -132,5 +134,77 @@ describe('retratos anuais de evolução (AthleteSeasonSnapshot)', () => {
     const snap = snapshotsOf(next, athlete.id)[0];
     expect(snap.coachId).toBe(freeId);
     expect(snap.directive).toBe('REST');
+  });
+});
+
+/** Avança até haver um aposentado com pelo menos dois retratos (histórico + final). */
+function playUntilRetireeWithHistory(seed: number, maxSeasons = 20) {
+  let state = createCampaign(seed);
+  for (let i = 0; i < maxSeasons; i++) {
+    state = runner.execute(state);
+    const retiree = state.retiredAthletes.find((r) => {
+      const snaps = snapshotsOf(state, r.athlete.id);
+      return snaps.length >= 2 && snaps[snaps.length - 1].retiredThisSeason;
+    });
+    if (retiree) return { state, retiree };
+  }
+  throw new Error('nenhum aposentado com histórico encontrado');
+}
+
+describe('retratos anuais na aposentadoria (etapa 6.1)', () => {
+  it('o aposentado recebe um snapshot na temporada final', () => {
+    const { state, retiree } = playUntilRetireeWithHistory(5);
+    const snaps = snapshotsOf(state, retiree.athlete.id);
+    const last = snaps[snaps.length - 1];
+    expect(last.retiredThisSeason).toBe(true);
+  });
+
+  it('o snapshot final contém os atributos pós-progressão/declínio do aposentado', () => {
+    const { state, retiree } = playUntilRetireeWithHistory(5);
+    const snaps = snapshotsOf(state, retiree.athlete.id);
+    const last = snaps[snaps.length - 1];
+    // O retrato final espelha o atleta arquivado (estado já progredido/declinado).
+    const a = retiree.athlete;
+    expect(last.age).toBe(a.age);
+    expect(last.abilities.primary).toBe(a.abilities.primary);
+    expect(last.abilities.secondary).toBe(a.abilities.secondary);
+    expect(last.abilities.tertiary).toBe(a.abilities.tertiary);
+    expect(last.abilities.quaternary).toBe(a.abilities.quaternary);
+    expect(last.visibleAttributes.condition).toBe(a.attributes.condition);
+    expect(last.estimatedPotential).toBe(a.estimatedPotential);
+  });
+
+  it('retiredThisSeason é true apenas no último snapshot', () => {
+    const { state, retiree } = playUntilRetireeWithHistory(5);
+    const snaps = snapshotsOf(state, retiree.athlete.id);
+    for (let i = 0; i < snaps.length - 1; i++) {
+      expect(snaps[i].retiredThisSeason).toBe(false);
+    }
+    expect(snaps[snaps.length - 1].retiredThisSeason).toBe(true);
+  });
+
+  it('o aposentado não recebe snapshots nas temporadas seguintes', () => {
+    const { state, retiree } = playUntilRetireeWithHistory(5);
+    const id = retiree.athlete.id;
+    const before = snapshotsOf(state, id);
+    const later = advance(state, 4);
+    const after = snapshotsOf(later, id);
+    expect(after).toEqual(before); // nem apaga nem acrescenta
+  });
+
+  it('save/load preserva o snapshot final do aposentado', () => {
+    const { state, retiree } = playUntilRetireeWithHistory(5);
+    const reloaded = saveAndLoad(state);
+    const last = snapshotsOf(reloaded, retiree.athlete.id).at(-1)!;
+    expect(last.retiredThisSeason).toBe(true);
+    expect(snapshotsOf(reloaded, retiree.athlete.id)).toEqual(
+      snapshotsOf(state, retiree.athlete.id),
+    );
+  });
+
+  it('cada atleta possui no máximo um snapshot por temporada', () => {
+    const { state } = playUntilRetireeWithHistory(5);
+    const keys = state.athleteSnapshots.map((s) => `${s.athleteId}:${s.season}`);
+    expect(new Set(keys).size).toBe(keys.length);
   });
 });
