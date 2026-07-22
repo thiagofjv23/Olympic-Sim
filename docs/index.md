@@ -12,6 +12,8 @@ trajetórias que terminam em recordes e medalhas.
   economia, arquitetura recomendada e ordem de desenvolvimento.
 - [`vision/glossary.md`](vision/glossary.md) — Glossário oficial: termos e
   nomenclatura usados em documentação, código, banco de dados e interface.
+- [`game-design/simulation.md`](game-design/simulation.md) — Núcleo de simulação
+  (Fase 1): fórmula de desempenho e motores de corrida, marca e duelo.
 
 ## Estrutura planejada
 

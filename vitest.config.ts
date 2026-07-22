@@ -13,7 +13,11 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     globals: true,
-    include: ['src/**/*.{test,spec}.ts', 'tests/unit/**/*.{test,spec}.ts'],
+    include: [
+      'src/**/*.{test,spec}.ts',
+      'tests/unit/**/*.{test,spec}.ts',
+      'tests/simulation/**/*.{test,spec}.ts',
+    ],
     coverage: {
       reporter: ['text', 'html'],
     },
