@@ -1,5 +1,3 @@
-Segue o glossário completo, estruturado para ser salvo em docs/vision/glossary.md.
-
 Glossário Oficial — Olympics Sim V2
 1. Objetivo
 Este documento define os termos oficiais usados no projeto Olympics Sim V2.
