@@ -11,13 +11,14 @@ e conquistar medalhas.
 
 ## Status
 
-Fase 0 — Fundação. Scaffold da stack e da arquitetura em vigor; a simulação, o
-mundo e as competições ainda serão construídos sobre esta base.
+MVP jogável (Fases 0–9): simulação, mundo, competições, persistência, gestão,
+história, ciclo olímpico, IA/mercado e interface mobile. Veja a documentação para o
+detalhe de cada sistema.
 
 ## Stack
 
-TypeScript · Vue 3 · Pinia · Vue Router · Vite · Vitest · Playwright · PWA
-(Dexie/IndexedDB entrará na fase de persistência).
+TypeScript · Vue 3 · Pinia · Vue Router · Vite · Dexie/IndexedDB · Vitest ·
+Playwright · PWA
 
 ## Requisitos
 
@@ -36,11 +37,12 @@ npm run preview   # serve o build de produção
 ## Como testar
 
 ```bash
-npm run test        # testes unitários (Vitest)
+npm run test        # testes unitários e de simulação (Vitest)
 npm run test:watch  # Vitest em modo watch
 npm run typecheck   # verificação de tipos (vue-tsc)
 npm run lint        # ESLint
 npm run e2e         # testes end-to-end (Playwright)
+npm run analyze     # simulação massiva de balanceamento (sem interface)
 ```
 
 ## Arquitetura

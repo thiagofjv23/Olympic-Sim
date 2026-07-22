@@ -28,6 +28,8 @@ trajetórias que terminam em recordes e medalhas.
   classificação, Jogos Olímpicos e quadro de medalhas.
 - [`balancing/analysis.md`](balancing/analysis.md) — IA, mercado e balanceamento
   (Fase 8): valor de mercado, IA de clubes, campanhas e simulações massivas.
+- [`technical/interface.md`](technical/interface.md) — Interface final (Fase 9):
+  estado Pinia, navegação mobile de cinco abas e telas dedicadas.
 
 ## Estrutura planejada
 
