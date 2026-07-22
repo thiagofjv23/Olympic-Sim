@@ -23,6 +23,7 @@ function baseAthlete(overrides: Partial<Athlete> = {}): Athlete {
     id: 'a1',
     name: 'Teste',
     countryId: 'BR',
+    sportId: 'athletics',
     gender: 'MALE',
     age: 24,
     attributes: { experience: 50, morale: 50, consistency: 50, condition: 50 },

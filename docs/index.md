@@ -14,6 +14,8 @@ trajetórias que terminam em recordes e medalhas.
   nomenclatura usados em documentação, código, banco de dados e interface.
 - [`game-design/simulation.md`](game-design/simulation.md) — Núcleo de simulação
   (Fase 1): fórmula de desempenho e motores de corrida, marca e duelo.
+- [`game-design/world-generation.md`](game-design/world-generation.md) — Mundo
+  mínimo (Fase 2): países, clubes e geração de atletas.
 
 ## Estrutura planejada
 

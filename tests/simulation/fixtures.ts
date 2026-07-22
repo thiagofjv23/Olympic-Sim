@@ -7,6 +7,7 @@ export function makeAthlete(id: string, overrides: Partial<Athlete> = {}): Athle
     id,
     name: `Atleta ${id}`,
     countryId: 'BR',
+    sportId: 'athletics',
     gender: 'MALE',
     age: 24,
     attributes: { experience: 50, morale: 50, consistency: 50, condition: 50 },
