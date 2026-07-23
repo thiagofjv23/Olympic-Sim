@@ -3,9 +3,7 @@ name: Deploy to GitHub Pages
 on:
   push:
     branches:
-      - main
       - feature/campaign-integration
-      - claude/visualizar-ideia-inicial-r5p4g3
   workflow_dispatch:
 
 # Permissões necessárias para publicar no GitHub Pages.
