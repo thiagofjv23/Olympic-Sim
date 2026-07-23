@@ -1,6 +1,11 @@
 import { defineStore } from 'pinia';
 import { computed, shallowRef } from 'vue';
 import { AdvanceCampaignSeasonService } from '@/application/campaign/AdvanceCampaignSeasonService';
+import { CampaignTransferMarketService } from '@/application/campaign/CampaignTransferMarketService';
+import {
+  TransferNegotiationService,
+  type TransferPreview,
+} from '@/application/campaign/TransferNegotiationService';
 import {
   ClubManagementService,
   type SigningPreview,
@@ -21,7 +26,7 @@ import type {
 } from '@/domain/campaign/CampaignState';
 import { directiveFor } from '@/domain/campaign/athleteDirectives';
 import type { Athlete } from '@/domain/athlete/Athlete';
-import { marketValue } from '@/domain/market/MarketValue';
+import { perceivedMarketValue } from '@/domain/market/MarketValue';
 import { filterAthletes, type MarketFilters } from '@/domain/market/MarketFilter';
 import type { Offer } from '@/domain/market/OfferEvaluation';
 import { DEFAULT_MARKET } from '@/config/balance/market';
@@ -72,6 +77,8 @@ export interface AthleteResult {
  */
 export const useGameStore = defineStore('game', () => {
   const advanceSeasonService = new AdvanceCampaignSeasonService();
+  const campaignMarket = new CampaignTransferMarketService();
+  const transferNegotiation = new TransferNegotiationService();
   const management = new ClubManagementService();
   const state = shallowRef<CampaignState>(createCampaign(DEFAULT_SEED));
   let saveManager: SaveManager | null = null;
@@ -243,7 +250,7 @@ export const useGameStore = defineStore('game', () => {
 
   /** Valor de mercado estimado de um atleta (número; não expõe atributos ocultos). */
   function athleteMarketValue(athlete: Athlete): number {
-    return marketValue(athlete, DEFAULT_MARKET);
+    return perceivedMarketValue(athlete, DEFAULT_MARKET);
   }
 
   /** Agentes livres (atletas sem clube) disponíveis para contratação. */
@@ -266,6 +273,27 @@ export const useGameStore = defineStore('game', () => {
     state.value.transferListings.filter((l) => l.clubId === state.value.playerClubId),
   );
 
+  /** Todos os atletas abordáveis, inclusive os sob contrato e não anunciados. */
+  const approachableAthletes = computed(() =>
+    state.value.world.athletes.filter((athlete) => athlete.clubId !== state.value.playerClubId),
+  );
+
+  const activeTransferOffers = computed(() =>
+    state.value.transferOffers.filter(
+      (offer) => offer.status !== 'COMPLETED' && offer.status !== 'REJECTED' && offer.status !== 'WITHDRAWN',
+    ),
+  );
+
+  const incomingTransferOffers = computed(() =>
+    activeTransferOffers.value.filter(
+      (offer) => offer.sellerClubId === state.value.playerClubId && offer.status === 'PLAYER_REVIEW',
+    ),
+  );
+
+  function filterApproachableAthletes(filters: MarketFilters): Athlete[] {
+    return filterAthletes(approachableAthletes.value, filters, athleteMarketValue);
+  }
+
   function filterFreeAgents(filters: MarketFilters): Athlete[] {
     return filterAthletes(freeAgents.value, filters, athleteMarketValue);
   }
@@ -277,11 +305,20 @@ export const useGameStore = defineStore('game', () => {
   function previewAthleteSigning(athleteId: string): SigningPreview {
     return management.previewAthleteSigning(state.value, athleteId);
   }
+  function previewAthleteRenewal(athleteId: string): SigningPreview {
+    return management.previewAthleteRenewal(state.value, athleteId);
+  }
+  function previewTransferOffer(athleteId: string): TransferPreview {
+    return transferNegotiation.preview(state.value, athleteId);
+  }
   function previewCoachHire(coachId: string): SigningPreview {
     return management.previewCoachHire(state.value, coachId);
   }
   function previewCoachRenewal(coachId: string): SigningPreview {
     return management.previewCoachRenewal(state.value, coachId);
+  }
+  function previewCoachApproach(coachId: string): SigningPreview {
+    return management.previewCoachApproach(state.value, coachId);
   }
 
   // --- ações: nova campanha ---
@@ -298,6 +335,11 @@ export const useGameStore = defineStore('game', () => {
 
   function advanceSeason(): void {
     state.value = advanceSeasonService.execute(state.value);
+  }
+
+  /** Encerra a janela atual, executa a rodada da IA e abre a próxima. */
+  function advanceMarketWindow(): void {
+    state.value = campaignMarket.runActiveWindow(state.value);
   }
 
   // --- ações: gestão do clube (delegam ao serviço; erros propagam à interface) ---
@@ -323,6 +365,12 @@ export const useGameStore = defineStore('game', () => {
   function renewCoach(coachId: string): void {
     state.value = management.renewCoach(state.value, coachId);
   }
+  function approachCoach(coachId: string, offer?: Offer): void {
+    state.value = management.approachCoach(state.value, coachId, offer);
+  }
+  function renewAthlete(athleteId: string, offer?: Offer): void {
+    state.value = management.renewAthlete(state.value, athleteId, offer);
+  }
   function startFacilityUpgrade(facility: FacilityKind): void {
     state.value = management.startFacilityUpgrade(state.value, facility);
   }
@@ -343,6 +391,22 @@ export const useGameStore = defineStore('game', () => {
   }
   function releaseAthlete(athleteId: string): void {
     state.value = management.releaseAthlete(state.value, athleteId);
+  }
+  function submitTransferOffer(athleteId: string, offeredFee: number, offer?: Offer): void {
+    state.value = transferNegotiation.submitPlayerOffer(state.value, athleteId, offeredFee, offer);
+  }
+  function acceptTransferCounter(offerId: string): void {
+    state.value = transferNegotiation.acceptCounter(state.value, offerId);
+  }
+  function withdrawTransferOffer(offerId: string): void {
+    state.value = transferNegotiation.withdrawOffer(state.value, offerId);
+  }
+  function respondToIncomingTransfer(
+    offerId: string,
+    response: 'ACCEPT' | 'REJECT' | 'COUNTER',
+    counterFee?: number,
+  ): void {
+    state.value = transferNegotiation.respondToIncomingOffer(state.value, offerId, response, counterFee);
   }
 
   // --- ações: persistência ---
@@ -399,15 +463,23 @@ export const useGameStore = defineStore('game', () => {
     freeAgents,
     marketListings,
     ownListings,
+    approachableAthletes,
+    activeTransferOffers,
+    incomingTransferOffers,
     filterFreeAgents,
+    filterApproachableAthletes,
     isListed,
     previewAthleteSigning,
+    previewAthleteRenewal,
+    previewTransferOffer,
     previewCoachHire,
     previewCoachRenewal,
+    previewCoachApproach,
     configurePersistence,
     previewClubs,
     newGame,
     advanceSeason,
+    advanceMarketWindow,
     setPrimaryEvent,
     assignCoach,
     assignCoachToSport,
@@ -415,12 +487,18 @@ export const useGameStore = defineStore('game', () => {
     hireCoach,
     fireCoach,
     renewCoach,
+    approachCoach,
+    renewAthlete,
     startFacilityUpgrade,
     signFreeAgent,
     buyListedAthlete,
     listAthleteForTransfer,
     unlistAthlete,
     releaseAthlete,
+    submitTransferOffer,
+    acceptTransferCounter,
+    withdrawTransferOffer,
+    respondToIncomingTransfer,
     saveCampaign,
     listSaves,
     loadCampaign,

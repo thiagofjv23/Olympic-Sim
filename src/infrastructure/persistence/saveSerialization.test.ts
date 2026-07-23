@@ -72,4 +72,32 @@ describe('migração de Save', () => {
     expect(migrated.campaign.rng.competition.state).toBeTypeOf('number');
     expect(migrated).not.toHaveProperty('world');
   });
+
+  it('migra v5 para v6 preservando saldo e criando o mercado persistente', () => {
+    const current = sampleSave();
+    const legacyCampaign = structuredClone(current.campaign) as unknown as Record<string, unknown>;
+    legacyCampaign.schemaVersion = 5;
+    delete legacyCampaign.marketWindow;
+    delete legacyCampaign.transferOffers;
+    delete legacyCampaign.transferHistory;
+    delete legacyCampaign.contractHistory;
+    delete legacyCampaign.transferredAthleteIds;
+    const legacy = {
+      ...current,
+      schemaVersion: 5,
+      campaign: legacyCampaign,
+    } as unknown as GameSave;
+
+    const migrated = migrateSave(legacy);
+    expect(migrated.schemaVersion).toBe(6);
+    expect(migrated.campaign.marketWindow.activeWindow).toBe('FIRST');
+    expect(migrated.campaign.transferOffers).toEqual([]);
+    expect(migrated.campaign.transferHistory).toEqual([]);
+    expect(migrated.campaign.contractHistory).toEqual([]);
+    expect(migrated.campaign.financialHistory).toHaveLength(migrated.campaign.world.clubs.length);
+    for (const club of migrated.campaign.world.clubs) {
+      const ledger = migrated.campaign.financialHistory.find((candidate) => candidate.clubId === club.id)!;
+      expect(ledger.openingBalance).toBe(club.financialReserve);
+    }
+  });
 });

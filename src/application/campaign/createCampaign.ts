@@ -4,7 +4,7 @@ import type { Coach } from '@/domain/coach/Coach';
 import type { World } from '@/domain/world/World';
 import { SeededRandomGenerator } from '@/domain/simulation/RandomGenerator';
 import { clamp } from '@/shared/math/clamp';
-import { FREE_AGENT_COACH_POOL } from '@/config/balance/campaign';
+import { FREE_AGENT_COACH_POOL, INITIAL_PLAYER_CONTRACT_SEASONS } from '@/config/balance/campaign';
 import { MVP_SPORTS } from '@/config/sports/mvpSports';
 import { mvpWorldConfig } from '@/config/world/mvpWorldConfig';
 
@@ -89,5 +89,13 @@ export function createCampaign(
 ): CampaignState {
   const world = generateCampaignWorld(seed);
   const playerClubId = clubId ?? world.clubs[0]?.id ?? '';
-  return wrapWorldIntoCampaign(world, playerClubId, seed, name);
+  const worldWithStableInitialContracts: World = {
+    ...world,
+    contracts: world.contracts.map((contract) =>
+      contract.clubId === playerClubId
+        ? { ...contract, seasonsRemaining: Math.max(contract.seasonsRemaining, INITIAL_PLAYER_CONTRACT_SEASONS) }
+        : contract,
+    ),
+  };
+  return wrapWorldIntoCampaign(worldWithStableInitialContracts, playerClubId, seed, name);
 }

@@ -4,8 +4,8 @@ import type { Coach } from '@/domain/coach/Coach';
 import type { Contract } from '@/domain/contract/Contract';
 import type { World } from '@/domain/world/World';
 import { evaluateInterest } from '@/domain/market/ClubAI';
-import { coachSigningBonus, suggestedTransferFee } from '@/domain/market/ContractEconomics';
-import { averageAbility, marketValue } from '@/domain/market/MarketValue';
+import { athleteSigningBonus, coachSigningBonus, suggestedTransferFee } from '@/domain/market/ContractEconomics';
+import { averageAbility, perceivedMarketValue } from '@/domain/market/MarketValue';
 import type { ClubAIConfig, MarketConfig } from '@/config/balance/market';
 import type { EconomyConfig } from '@/config/economy/economy';
 import type { IdFactory } from '@/shared/ids/IdFactory';
@@ -23,12 +23,14 @@ export interface Signing {
   athleteId: string;
   clubId: string;
   salary: number;
+  signingBonus: number;
 }
 
 export interface CoachHire {
   coachId: string;
   clubId: string;
   salary: number;
+  signingBonus: number;
 }
 
 /**
@@ -42,6 +44,7 @@ export class TransferMarketService {
     world: World,
     config: TransferMarketConfig,
     ids: IdFactory,
+    playerClubId?: string,
   ): { world: World; signings: Signing[] } {
     const athletes = world.athletes.map((a) => ({ ...a }));
     const clubs = world.clubs.map((club) => ({ ...club, athleteIds: [...club.athleteIds] }));
@@ -52,16 +55,18 @@ export class TransferMarketService {
 
     const freeAgents = athletes
       .filter((a) => !a.clubId)
-      .sort((a, b) => marketValue(b, config.market) - marketValue(a, config.market));
+      .sort((a, b) => perceivedMarketValue(b, config.market) - perceivedMarketValue(a, config.market));
 
     const signings: Signing[] = [];
     for (const athlete of freeAgents) {
       const salary = Math.round(averageAbility(athlete) * config.economy.athleteSalaryPerAbility);
+      const bonus = athleteSigningBonus(salary, config.economy);
 
       let bestClub: (typeof clubs)[number] | undefined;
       let bestInterest = 0;
       for (const club of clubs) {
-        if (club.financialReserve < salary) continue;
+        if (club.id === playerClubId) continue;
+        if (club.financialReserve < salary + bonus) continue;
         const inSport = sportCountByClub.get(`${club.id}:${athlete.sportId}`) ?? 0;
         const interest = evaluateInterest(
           athlete,
@@ -81,6 +86,7 @@ export class TransferMarketService {
 
       if (!bestClub) continue;
       athlete.clubId = bestClub.id;
+      bestClub.financialReserve -= bonus;
       bestClub.athleteIds.push(athlete.id);
       sportCountByClub.set(
         `${bestClub.id}:${athlete.sportId}`,
@@ -94,7 +100,7 @@ export class TransferMarketService {
         salary,
         seasonsRemaining: 3,
       });
-      signings.push({ athleteId: athlete.id, clubId: bestClub.id, salary });
+      signings.push({ athleteId: athlete.id, clubId: bestClub.id, salary, signingBonus: bonus });
     }
 
     return { world: { ...world, athletes, clubs, contracts }, signings };
@@ -146,6 +152,7 @@ export class TransferMarketService {
     world: World,
     config: TransferMarketConfig,
     ids: IdFactory,
+    playerClubId?: string,
   ): { world: World; hires: CoachHire[] } {
     const coaches = world.coaches.map((c) => ({ ...c }));
     const clubs = world.clubs.map((club) => ({ ...club }));
@@ -157,6 +164,9 @@ export class TransferMarketService {
     const hires: CoachHire[] = [];
 
     for (const club of clubs) {
+      // O clube do jogador nunca recebe uma contratação automática: vaga e contrato
+      // expirado são decisões explícitas na interface.
+      if (club.id === playerClubId) continue;
       if (employedClubs.has(club.id)) continue;
       const coach = this.pickCompatibleCoach(freeCoaches, dominantSport.get(club.id));
       if (!coach) continue;
@@ -175,7 +185,7 @@ export class TransferMarketService {
         salary,
         seasonsRemaining: AI_CONTRACT_SEASONS,
       });
-      hires.push({ coachId: coach.id, clubId: club.id, salary });
+      hires.push({ coachId: coach.id, clubId: club.id, salary, signingBonus: bonus });
     }
 
     return { world: { ...world, coaches, clubs, contracts }, hires };
@@ -215,7 +225,7 @@ export class TransferMarketService {
       aiListings.push({
         athleteId: candidate.id,
         clubId: club.id,
-        askingFee: suggestedTransferFee(marketValue(candidate, config.market), config.economy),
+        askingFee: suggestedTransferFee(perceivedMarketValue(candidate, config.market), config.economy),
       });
     }
     return [...keptPlayer, ...aiListings];

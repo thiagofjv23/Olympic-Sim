@@ -6,7 +6,7 @@ import type { GameSave } from '@/domain/save/GameSave';
 import type { World } from '@/domain/world/World';
 
 /** Versão atual do schema de Save. Incrementar a cada mudança incompatível. */
-export const CURRENT_SCHEMA_VERSION = 5;
+export const CURRENT_SCHEMA_VERSION = 6;
 
 /**
  * Migração de Save: transforma o payload da versão `toVersion - 1` para `toVersion`.
@@ -86,6 +86,42 @@ export const SAVE_MIGRATIONS: Readonly<Record<number, SaveMigration>> = {
         ...campaign,
         schemaVersion: 5,
         transferListings: campaign.transferListings ?? [],
+      },
+    };
+  },
+  // v5 → v6: negociações persistentes, duas janelas, históricos e extrato de todos
+  // os clubes. Saldos iniciais são inferidos sem alterar a reserva já salva.
+  6: (save) => {
+    const v5 = save as GameSave;
+    const campaign = v5.campaign as CampaignState & Partial<Pick<CampaignState,
+      'marketWindow' | 'transferOffers' | 'transferHistory' | 'contractHistory' | 'transferredAthleteIds'
+    >>;
+    const existing = new Map(campaign.financialHistory.map((ledger) => [ledger.clubId, ledger]));
+    const financialHistory = campaign.world.clubs.map((club) => {
+      const ledger = existing.get(club.id);
+      const total = ledger?.transactions.reduce((sum, transaction) => sum + transaction.amount, 0) ?? 0;
+      return {
+        clubId: club.id,
+        openingBalance: ledger?.openingBalance ?? club.financialReserve - total,
+        transactions: ledger?.transactions ?? [],
+      };
+    });
+    return {
+      ...v5,
+      schemaVersion: 6,
+      campaign: {
+        ...campaign,
+        schemaVersion: 6,
+        financialHistory,
+        marketWindow: campaign.marketWindow ?? {
+          seasonNumber: campaign.season.seasonNumber,
+          activeWindow: 'FIRST',
+          completedWindows: [],
+        },
+        transferOffers: campaign.transferOffers ?? [],
+        transferHistory: campaign.transferHistory ?? [],
+        contractHistory: campaign.contractHistory ?? [],
+        transferredAthleteIds: campaign.transferredAthleteIds ?? [],
       },
     };
   },

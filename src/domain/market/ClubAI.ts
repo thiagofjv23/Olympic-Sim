@@ -28,7 +28,7 @@ export function evaluateInterest(
   config: ClubAIConfig,
 ): number {
   const ability = averageAbility(athlete);
-  const potentialHeadroom = Math.max(0, athlete.hidden.truePotential - ability);
+  const potentialHeadroom = Math.max(0, athlete.estimatedPotential - ability);
   const resaleScore = Math.min(100, ability + potentialHeadroom);
 
   const costRatio = ctx.clubReserve > 0 ? ctx.cost / ctx.clubReserve : 1;

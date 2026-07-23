@@ -13,7 +13,7 @@ import { createGameDate, type GameDate } from '@/shared/dates/GameDate';
 import type { IdFactoryState } from '@/shared/ids/IdFactory';
 
 /** Versão do schema do CampaignState (ver `docs/implementation/campaign-integration-plan.md`). */
-export const CAMPAIGN_SCHEMA_VERSION = 5;
+export const CAMPAIGN_SCHEMA_VERSION = 6;
 
 export type SeasonPhase = 'PRE_SEASON' | 'IN_SEASON' | 'POST_SEASON';
 
@@ -66,10 +66,16 @@ export interface FinancialTransaction {
   /** Positivo = receita, negativo = despesa. */
   amount: number;
   date: GameDate;
+  /** Referência à negociação/contrato que originou o lançamento, quando houver. */
+  referenceId?: string;
+  /** Texto curto e persistente para auditoria do extrato. */
+  description?: string;
 }
 
 export interface ClubLedger {
   clubId: string;
+  /** Reserva no momento em que o extrato passou a ser acompanhado. */
+  openingBalance?: number;
   transactions: FinancialTransaction[];
 }
 
@@ -207,6 +213,75 @@ export interface TransferListing {
   askingFee: number;
 }
 
+/** Janela anual de transferências. Não existem empréstimos: toda operação é definitiva. */
+export type MarketWindow = 'FIRST' | 'SECOND';
+
+export interface MarketWindowState {
+  seasonNumber: number;
+  /** Janela em que o jogador pode negociar; `CLOSED` após as duas rodadas. */
+  activeWindow: MarketWindow | 'CLOSED';
+  completedWindows: MarketWindow[];
+}
+
+export type TransferOfferStatus =
+  | 'CLUB_COUNTERED'
+  | 'CONTRACT_COUNTERED'
+  | 'PLAYER_REVIEW'
+  | 'COMPLETED'
+  | 'REJECTED'
+  | 'WITHDRAWN';
+
+/**
+ * Negociação persistente de compra definitiva. Primeiro o clube vendedor decide
+ * sobre a taxa; só depois o atleta decide salário e duração do novo contrato.
+ */
+export interface TransferOffer {
+  id: string;
+  athleteId: string;
+  buyerClubId: string;
+  sellerClubId?: string;
+  offeredFee: number;
+  contractSalary: number;
+  contractSeasons: number;
+  status: TransferOfferStatus;
+  counterFee?: number;
+  counterSalary?: number;
+  counterSeasons?: number;
+  negotiationRound: number;
+  marketWindow: MarketWindow;
+  createdAt: GameDate;
+  resolvedAt?: GameDate;
+  rejectionReason?: string;
+}
+
+/** Registro imutável de uma transferência concluída. */
+export interface TransferRecord {
+  id: string;
+  offerId: string;
+  athleteId: string;
+  fromClubId?: string;
+  toClubId: string;
+  fee: number;
+  salary: number;
+  contractSeasons: number;
+  seasonNumber: number;
+  marketWindow: MarketWindow;
+  completedAt: GameDate;
+}
+
+/** Registro de renovação ou encerramento de vínculo esportivo. */
+export interface ContractRecord {
+  id: string;
+  personId: string;
+  party: 'ATHLETE' | 'STAFF';
+  clubId: string;
+  action: 'SIGNED' | 'RENEWED' | 'EXPIRED' | 'RELEASED';
+  salary?: number;
+  seasons?: number;
+  seasonNumber: number;
+  date: GameDate;
+}
+
 /** Evento agendado do calendário (populado quando o loop for dirigido por calendário). */
 export interface CalendarEvent {
   id: string;
@@ -277,6 +352,16 @@ export interface CampaignState {
   facilityUpgrades: FacilityUpgrade[];
   /** Atletas anunciados para transferência (pelo jogador ou pela IA). */
   transferListings: TransferListing[];
+  /** Duas janelas negociáveis por temporada. */
+  marketWindow: MarketWindowState;
+  /** Ofertas e contrapropostas, inclusive as aguardando decisão do jogador. */
+  transferOffers: TransferOffer[];
+  /** Histórico de compras definitivas concluídas. */
+  transferHistory: TransferRecord[];
+  /** Histórico auditável de vínculos. */
+  contractHistory: ContractRecord[];
+  /** Impede que um atleta seja transferido mais de uma vez na mesma temporada. */
+  transferredAthleteIds: string[];
 
   calendar: CalendarEvent[];
   pendingDecisions: PlayerDecision[];
@@ -350,10 +435,19 @@ export function wrapWorldIntoCampaign(
     hallOfFame: [],
     retiredAthletes: [],
     athleteSnapshots: [],
-    financialHistory: [],
+    financialHistory: world.clubs.map((club) => ({
+      clubId: club.id,
+      openingBalance: club.financialReserve,
+      transactions: [],
+    })),
     athleteDirectives: [],
     facilityUpgrades: [],
     transferListings: [],
+    marketWindow: { seasonNumber, activeWindow: 'FIRST', completedWindows: [] },
+    transferOffers: [],
+    transferHistory: [],
+    contractHistory: [],
+    transferredAthleteIds: [],
     calendar: [],
     pendingDecisions: [],
     notifications: [],
