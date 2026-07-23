@@ -27,6 +27,9 @@ export const DEFAULT_CONTRACT: ContractConfig = {
   duration: { min: 2, max: 4 },
 };
 
+/** Vínculos do clube escolhido começam cobrindo o primeiro ciclo olímpico. */
+export const INITIAL_PLAYER_CONTRACT_SEASONS = 4;
+
 /**
  * Anos do ciclo olímpico em que a classificação olímpica é atualizada (a pontuação
  * olímpica começa no ano 2 — ver visão, seção 3).

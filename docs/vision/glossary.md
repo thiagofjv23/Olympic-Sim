@@ -3180,3 +3180,43 @@ Atletas imediatamente fora da zona de classificação de uma prova, competindo p
 Nome recomendado no código:
 
 directCompetitors
+
+## Mercado de transferências
+
+Janela de transferências
+Um dos dois períodos anuais em que clubes podem negociar compras definitivas.
+
+Nome recomendado no código: `MarketWindow`
+
+Proposta de transferência
+Negociação persistente que reúne a taxa oferecida ao vendedor e os termos do futuro
+contrato do atleta.
+
+Nome recomendado no código: `TransferOffer`
+
+Contraproposta
+Resposta que altera a taxa de transferência (`CLUB_COUNTERED`) ou salário e duração
+(`CONTRACT_COUNTERED`).
+
+Registro de transferência
+Fato histórico imutável criado após os aceites do vendedor e do atleta.
+
+Nome recomendado no código: `TransferRecord`
+
+Valor percebido de mercado
+Estimativa baseada apenas em informações observáveis e usada por jogador e IA. Não
+confundir com a medida interna de balanceamento `marketValue`.
+
+Nome recomendado no código: `perceivedMarketValue`
+
+Atleta anunciado
+Atleta cujo clube declarou intenção de venda e preço pedido. Um atleta não anunciado
+também pode ser abordado, por um limiar maior.
+
+Nome recomendado no código: `TransferListing`
+
+Compensação de treinador
+Valor pago ao clube atual para contratar um treinador antes do término do vínculo.
+
+Empréstimo
+Operação fora do escopo: o jogo oferece somente compras definitivas.

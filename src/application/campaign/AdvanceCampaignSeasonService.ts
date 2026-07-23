@@ -9,6 +9,7 @@ import { OlympicGamesService, type OlympicEventProgram } from '@/application/ser
 import { RegisterCompetitionHistoryService } from '@/application/services/RegisterCompetitionHistoryService';
 import { SimulateCompetitionService } from '@/application/services/SimulateCompetitionService';
 import { TransferMarketService } from '@/application/services/TransferMarketService';
+import { CampaignTransferMarketService } from '@/application/campaign/CampaignTransferMarketService';
 import {
   restoreHistoryRuntime,
   snapshotHistoryRuntime,
@@ -112,8 +113,14 @@ export class AdvanceCampaignSeasonService {
   private readonly games = new OlympicGamesService();
   private readonly rankingSvc = new RankingService();
   private readonly market = new TransferMarketService();
+  private readonly campaignMarket = new CampaignTransferMarketService();
 
   execute(state: CampaignState): CampaignState {
+    // O jogador pode encerrar cada janela separadamente pela interface. Ao avançar
+    // direto a temporada, as janelas restantes são processadas automaticamente.
+    while (state.marketWindow.activeWindow !== 'CLOSED') {
+      state = this.campaignMarket.runActiveWindow(state);
+    }
     const competitionRng = SeededRandomGenerator.fromSnapshot(state.rng.competition);
     const seasonRng = SeededRandomGenerator.fromSnapshot(state.rng.season);
     const aiRng = SeededRandomGenerator.fromSnapshot(state.rng.ai);
@@ -271,14 +278,23 @@ export class AdvanceCampaignSeasonService {
 
     // 7-8. Contratos: decrementar, renovar ou virar agente livre (atletas e treinadores).
     const afterContracts = this.processContracts(advancedWorld, aiRng, state.playerClubId);
+    const expiredContractRecords = afterContracts.expiredContracts.map((contract) => ({
+      id: ids.next('contract-record'),
+      personId: contract.personId,
+      party: contract.party,
+      clubId: contract.clubId,
+      action: 'EXPIRED' as const,
+      seasonNumber,
+      date: advancedWorld.currentDate,
+    }));
 
     // 9-10. Janela de mercado da IA (mesmas regras econômicas do jogador): libera o
     // excedente por modalidade, contrata agentes livres para preencher lacunas dentro
     // do orçamento e ocupa vagas de treinador com um compatível.
     const marketConfig = { market: DEFAULT_MARKET, ai: DEFAULT_CLUB_AI, economy: DEFAULT_ECONOMY };
     const afterRelease = this.market.releaseSurplusAthletes(afterContracts.world, marketConfig, state.playerClubId);
-    const afterMarket = this.market.runFreeAgentRound(afterRelease.world, marketConfig, ids);
-    const afterCoaches = this.market.fillCoachVacancies(afterMarket.world, marketConfig, ids);
+    const afterMarket = this.market.runFreeAgentRound(afterRelease.world, marketConfig, ids, state.playerClubId);
+    const afterCoaches = this.market.fillCoachVacancies(afterMarket.world, marketConfig, ids, state.playerClubId);
 
     // 13. Nova classe anual de jovens (distribuída pela infraestrutura de recrutamento).
     const afterYouth = this.generateYouth(afterCoaches.world, generationRng, ids);
@@ -291,10 +307,16 @@ export class AdvanceCampaignSeasonService {
       seasonResults,
       seasonCompetitions,
     );
-    const financialHistory = this.appendPlayerCompetitionLedger(
+    const financialHistory = this.appendMarketSigningLedger(
+      this.appendPlayerCompetitionLedger(
       this.mergeFinances(state.financialHistory, report.clubFinances, seasonNumber, baseWorld.currentDate),
       state.playerClubId,
       playerCompetition,
+      seasonNumber,
+      baseWorld.currentDate,
+      ),
+      afterMarket.signings,
+      afterCoaches.hires,
       seasonNumber,
       baseWorld.currentDate,
     );
@@ -368,6 +390,23 @@ export class AdvanceCampaignSeasonService {
       financialHistory,
       facilityUpgrades: facilityUpgrade.upgrades,
       transferListings,
+      marketWindow: {
+        seasonNumber: nextSeasonNumber,
+        activeWindow: 'FIRST',
+        completedWindows: [],
+      },
+      transferOffers: state.transferOffers.map((offer) =>
+        offer.status === 'PLAYER_REVIEW' || offer.status === 'CLUB_COUNTERED' || offer.status === 'CONTRACT_COUNTERED'
+          ? {
+              ...offer,
+              status: 'REJECTED' as const,
+              rejectionReason: 'Negociação encerrada com o fechamento da temporada.',
+              resolvedAt: finalWorld.currentDate,
+            }
+          : offer,
+      ),
+      contractHistory: [...state.contractHistory, ...expiredContractRecords],
+      transferredAthleteIds: [],
       notifications,
       pendingDecisions,
       rng: {
@@ -713,18 +752,19 @@ export class AdvanceCampaignSeasonService {
 
   /**
    * Decrementa contratos e resolve os expirados. Atletas: renovam por probabilidade ou
-   * viram agentes livres. Treinadores: o do clube do jogador sempre renova; os da IA
-   * renovam por probabilidade e, senão, viram agentes livres (abrem vaga no mercado).
+   * viram agentes livres. Contratos do clube do jogador nunca são renovados pela IA:
+   * sem renovação explícita antes do avanço, atletas e treinadores ficam livres.
    */
   private processContracts(
     world: World,
     aiRng: SeededRandomGenerator,
     playerClubId: string,
-  ): { world: World } {
+  ): { world: World; expiredContracts: Contract[] } {
     const athleteById = new Map(world.athletes.map((a) => [a.id, a]));
     const freed = new Set<string>();
     const freedCoaches = new Set<string>();
     const contracts: Contract[] = [];
+    const expiredContracts: Contract[] = [];
     const duration = () => aiRng.nextInt(DEFAULT_CONTRACT.duration.min, DEFAULT_CONTRACT.duration.max);
 
     for (const contract of world.contracts) {
@@ -735,13 +775,21 @@ export class AdvanceCampaignSeasonService {
       }
       // Expirado.
       if (contract.party === 'STAFF') {
-        const keep = contract.clubId === playerClubId || aiRng.next() < DEFAULT_CLUB_AI.staffRenewalChance;
+        const keep = contract.clubId !== playerClubId && aiRng.next() < DEFAULT_CLUB_AI.staffRenewalChance;
         if (keep) contracts.push({ ...contract, seasonsRemaining: duration() });
-        else freedCoaches.add(contract.personId); // vaga: treinador vira agente livre
-      } else if (athleteById.has(contract.personId) && aiRng.next() < DEFAULT_CONTRACT.renewalChance) {
+        else {
+          freedCoaches.add(contract.personId); // vaga: treinador vira agente livre
+          expiredContracts.push(contract);
+        }
+      } else if (
+        contract.clubId !== playerClubId &&
+        athleteById.has(contract.personId) &&
+        aiRng.next() < DEFAULT_CONTRACT.renewalChance
+      ) {
         contracts.push({ ...contract, seasonsRemaining: duration() });
       } else {
         freed.add(contract.personId); // vira agente livre: contrato encerrado
+        expiredContracts.push(contract);
       }
     }
 
@@ -751,7 +799,7 @@ export class AdvanceCampaignSeasonService {
       ...club,
       athleteIds: club.athleteIds.filter((id) => !freed.has(id)),
     }));
-    return { world: { ...world, athletes, coaches, clubs, contracts } };
+    return { world: { ...world, athletes, coaches, clubs, contracts }, expiredContracts };
   }
 
   /** Gera a classe anual de jovens e a distribui pelos clubes conforme o recrutamento. */
@@ -903,6 +951,39 @@ export class AdvanceCampaignSeasonService {
     return [...byClub.values()];
   }
 
+  /** Registra bônus pagos automaticamente pela IA após o processamento financeiro. */
+  private appendMarketSigningLedger(
+    history: ClubLedger[],
+    athleteSignings: { athleteId: string; clubId: string; signingBonus: number }[],
+    coachHires: { coachId: string; clubId: string; signingBonus: number }[],
+    seasonNumber: number,
+    date: GameDate,
+  ): ClubLedger[] {
+    const byClub = new Map(
+      history.map((ledger) => [ledger.clubId, { ...ledger, transactions: [...ledger.transactions] }]),
+    );
+    const append = (clubId: string, subjectId: string, amount: number, description: string) => {
+      if (amount <= 0) return;
+      const ledger = byClub.get(clubId) ?? { clubId, transactions: [] };
+      ledger.transactions.push({
+        seasonNumber,
+        category: 'SIGNING_BONUS',
+        amount: -amount,
+        date,
+        referenceId: subjectId,
+        description,
+      });
+      byClub.set(clubId, ledger);
+    };
+    for (const signing of athleteSignings) {
+      append(signing.clubId, signing.athleteId, signing.signingBonus, 'Bônus de atleta contratado pela IA');
+    }
+    for (const hire of coachHires) {
+      append(hire.clubId, hire.coachId, hire.signingBonus, 'Bônus de treinador contratado pela IA');
+    }
+    return [...byClub.values()];
+  }
+
   private buildNotifications(
     recordBreaks: RecordBreak[],
     retired: RetiredAthlete[],
@@ -940,10 +1021,10 @@ export class AdvanceCampaignSeasonService {
   ): PlayerDecision[] {
     // Decisões de renovação para contratos do clube do jogador que expiram em breve.
     return world.contracts
-      .filter((c) => c.clubId === playerClubId && c.party === 'ATHLETE' && c.seasonsRemaining <= 1)
+      .filter((c) => c.clubId === playerClubId && c.seasonsRemaining <= 1)
       .map((c) => ({
         id: ids.next('decision'),
-        type: 'CONTRACT_RENEWAL',
+        type: c.party === 'ATHLETE' ? 'CONTRACT_RENEWAL' : 'COACH_CONTRACT_RENEWAL',
         subjectId: c.personId,
         deadline,
         resolved: false,

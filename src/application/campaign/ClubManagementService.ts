@@ -13,7 +13,7 @@ import type { Club } from '@/domain/club/Club';
 import type { Coach } from '@/domain/coach/Coach';
 import type { Contract } from '@/domain/contract/Contract';
 import { isAtMaxLevel, nextTargetLevel, upgradeCost } from '@/domain/club/facilityUpgrade';
-import { marketValue } from '@/domain/market/MarketValue';
+import { perceivedMarketValue } from '@/domain/market/MarketValue';
 import {
   athleteSigningBonus,
   coachSigningBonus,
@@ -146,10 +146,74 @@ export class ClubManagementService {
     return this.chargeClub(next, 'SIGNING_BONUS', bonus);
   }
 
+  /** Prévia da renovação de contrato de um atleta do clube. */
+  previewAthleteRenewal(state: CampaignState, athleteId: string): SigningPreview {
+    const athlete = this.requirePlayerAthlete(state, athleteId);
+    const salary = athleteExpectedSalary(
+      athlete,
+      this.athleteContext(state, athlete),
+      this.economy,
+      this.negotiation,
+    );
+    return {
+      expectedSalary: salary,
+      signingBonus: athleteSigningBonus(salary, this.economy),
+      transferFee: 0,
+      minSeasons: this.negotiation.minSeasons,
+      maxSeasons: this.negotiation.maxSeasons,
+    };
+  }
+
+  /** Renova um atleta; sem decisão explícita, o vínculo pode expirar no fim da temporada. */
+  renewAthlete(state: CampaignState, athleteId: string, offer?: Offer): CampaignState {
+    const athlete = this.requirePlayerAthlete(state, athleteId);
+    const finalOffer = this.offerOrDefault(
+      offer,
+      athleteExpectedSalary(athlete, this.athleteContext(state, athlete), this.economy, this.negotiation),
+    );
+    this.requireAccept(
+      evaluateAthleteOffer(athlete, finalOffer, this.athleteContext(state, athlete), this.economy, this.negotiation),
+      athlete.name,
+    );
+    let found = false;
+    const contracts = state.world.contracts.map((contract) => {
+      if (contract.party === 'ATHLETE' && contract.personId === athleteId) {
+        found = true;
+        return { ...contract, salary: finalOffer.salary, seasonsRemaining: finalOffer.seasons };
+      }
+      return contract;
+    });
+    if (!found) throw new Error('Contrato do atleta não encontrado.');
+    const bonus = athleteSigningBonus(finalOffer.salary, this.economy);
+    this.requireReserve(state, bonus);
+    const ids = new IdFactory(state.idCounters);
+    const contractRecordId = ids.next('contract-record');
+    const withContract: CampaignState = {
+      ...state,
+      idCounters: ids.snapshot(),
+      world: { ...state.world, contracts },
+      contractHistory: [
+        ...state.contractHistory,
+        {
+          id: contractRecordId,
+          personId: athleteId,
+          party: 'ATHLETE',
+          clubId: state.playerClubId,
+          action: 'RENEWED',
+          salary: finalOffer.salary,
+          seasons: finalOffer.seasons,
+          seasonNumber: state.season.seasonNumber,
+          date: state.world.currentDate,
+        },
+      ],
+    };
+    return this.chargeClub(withContract, 'SIGNING_BONUS', bonus);
+  }
+
   /** Anuncia um atleta do clube para transferência (taxa sugerida pelo valor de mercado). */
   listAthleteForTransfer(state: CampaignState, athleteId: string, askingFee?: number): CampaignState {
     const athlete = this.requirePlayerAthlete(state, athleteId);
-    const fee = askingFee ?? suggestedTransferFee(marketValue(athlete, this.market), this.economy);
+    const fee = askingFee ?? suggestedTransferFee(perceivedMarketValue(athlete, this.market), this.economy);
     if (fee < 0) throw new Error('A taxa de transferência não pode ser negativa.');
     const listing: TransferListing = { athleteId, clubId: state.playerClubId, askingFee: Math.round(fee) };
     const transferListings = [
@@ -212,6 +276,87 @@ export class ClubManagementService {
     };
   }
 
+  /** Prévia para abordar um treinador empregado, incluindo a compensação contratual. */
+  previewCoachApproach(state: CampaignState, coachId: string): SigningPreview {
+    const coach = this.requireCoach(state, coachId);
+    if (coach.clubId === state.playerClubId) throw new Error('O treinador já pertence ao clube.');
+    const salary = coachExpectedSalary(coach, this.coachContext(state, coach), this.economy, this.negotiation);
+    const contract = state.world.contracts.find(
+      (candidate) => candidate.party === 'STAFF' && candidate.personId === coachId,
+    );
+    const transferFee = contract
+      ? firingPenalty(contract.salary, contract.seasonsRemaining, this.economy.firingRescissionPct)
+      : 0;
+    return {
+      expectedSalary: salary,
+      signingBonus: coachSigningBonus(salary, this.economy),
+      transferFee,
+      minSeasons: this.negotiation.minSeasons,
+      maxSeasons: this.negotiation.maxSeasons,
+    };
+  }
+
+  /** Contrata um treinador empregado, pagando compensação ao clube atual. */
+  approachCoach(state: CampaignState, coachId: string, offer?: Offer): CampaignState {
+    const coach = this.requireCoach(state, coachId);
+    if (!coach.clubId) return this.hireCoach(state, coachId, offer);
+    if (coach.clubId === state.playerClubId) throw new Error('O treinador já pertence ao clube.');
+    const sellerClubId = coach.clubId;
+    const preview = this.previewCoachApproach(state, coachId);
+    const finalOffer = this.offerOrDefault(offer, preview.expectedSalary);
+    this.requireAccept(
+      evaluateCoachOffer(coach, finalOffer, this.coachContext(state, coach), this.economy, this.negotiation),
+      coach.name,
+    );
+    const total = preview.transferFee + coachSigningBonus(finalOffer.salary, this.economy);
+    this.requireReserve(state, total);
+    const ids = new IdFactory(state.idCounters);
+    const contracts: Contract[] = [
+      ...state.world.contracts.filter(
+        (candidate) => !(candidate.party === 'STAFF' && candidate.personId === coachId),
+      ),
+      {
+        id: ids.next('contract'),
+        party: 'STAFF',
+        personId: coachId,
+        clubId: state.playerClubId,
+        salary: finalOffer.salary,
+        seasonsRemaining: finalOffer.seasons,
+      },
+    ];
+    const contractRecordId = ids.next('contract-record');
+    let next: CampaignState = {
+      ...state,
+      idCounters: ids.snapshot(),
+      world: {
+        ...state.world,
+        coaches: state.world.coaches.map((candidate) =>
+          candidate.id === coachId ? { ...candidate, clubId: state.playerClubId } : candidate,
+        ),
+        contracts,
+      },
+      contractHistory: [
+        ...state.contractHistory,
+        {
+          id: contractRecordId,
+          personId: coachId,
+          party: 'STAFF',
+          clubId: state.playerClubId,
+          action: 'SIGNED',
+          salary: finalOffer.salary,
+          seasons: finalOffer.seasons,
+          seasonNumber: state.season.seasonNumber,
+          date: state.world.currentDate,
+        },
+      ],
+    };
+    if (preview.transferFee > 0) {
+      next = this.chargeClub(next, 'COACH_FEE', preview.transferFee);
+      next = this.creditClub(next, sellerClubId, 'COACH_FEE', preview.transferFee, `Compensação por ${coach.name}`);
+    }
+    return this.chargeClub(next, 'SIGNING_BONUS', coachSigningBonus(finalOffer.salary, this.economy));
+  }
+
   /** Contrata um treinador agente livre com bônus de assinatura, negociando a proposta. */
   hireCoach(state: CampaignState, coachId: string, offer?: Offer): CampaignState {
     const coach = this.requireCoach(state, coachId);
@@ -232,6 +377,7 @@ export class ClubManagementService {
       salary: finalOffer.salary,
       seasonsRemaining: finalOffer.seasons,
     };
+    const contractRecordId = ids.next('contract-record');
     const coaches = state.world.coaches.map((c) =>
       c.id === coachId ? { ...c, clubId: state.playerClubId } : c,
     );
@@ -239,6 +385,20 @@ export class ClubManagementService {
       ...state,
       idCounters: ids.snapshot(),
       world: { ...state.world, coaches, contracts: [...state.world.contracts, contract] },
+      contractHistory: [
+        ...state.contractHistory,
+        {
+          id: contractRecordId,
+          personId: coach.id,
+          party: 'STAFF',
+          clubId: state.playerClubId,
+          action: 'SIGNED',
+          salary: finalOffer.salary,
+          seasons: finalOffer.seasons,
+          seasonNumber: state.season.seasonNumber,
+          date: state.world.currentDate,
+        },
+      ],
     };
     return this.chargeClub(withCoach, 'SIGNING_BONUS', bonus);
   }
@@ -278,7 +438,27 @@ export class ClubManagementService {
 
     const bonus = coachSigningBonus(finalOffer.salary, this.economy);
     this.requireReserve(state, bonus);
-    const withContract: CampaignState = { ...state, world: { ...state.world, contracts } };
+    const ids = new IdFactory(state.idCounters);
+    const contractRecordId = ids.next('contract-record');
+    const withContract: CampaignState = {
+      ...state,
+      idCounters: ids.snapshot(),
+      world: { ...state.world, contracts },
+      contractHistory: [
+        ...state.contractHistory,
+        {
+          id: contractRecordId,
+          personId: coachId,
+          party: 'STAFF',
+          clubId: state.playerClubId,
+          action: 'RENEWED',
+          salary: finalOffer.salary,
+          seasons: finalOffer.seasons,
+          seasonNumber: state.season.seasonNumber,
+          date: state.world.currentDate,
+        },
+      ],
+    };
     return this.chargeClub(withContract, 'SIGNING_BONUS', bonus);
   }
 
@@ -304,10 +484,25 @@ export class ClubManagementService {
     const athleteDirectives = state.athleteDirectives.map((d) =>
       d.coachId === coachId ? stripCoach(d) : d,
     );
+    const ids = new IdFactory(state.idCounters);
+    const contractRecordId = ids.next('contract-record');
     const released: CampaignState = {
       ...state,
+      idCounters: ids.snapshot(),
       athleteDirectives,
       world: { ...state.world, coaches, contracts },
+      contractHistory: [
+        ...state.contractHistory,
+        {
+          id: contractRecordId,
+          personId: coachId,
+          party: 'STAFF',
+          clubId: state.playerClubId,
+          action: 'RELEASED',
+          seasonNumber: state.season.seasonNumber,
+          date: state.world.currentDate,
+        },
+      ],
     };
     return penalty > 0 ? this.chargeClub(released, 'RELEASE_PENALTY', penalty) : released;
   }
@@ -490,6 +685,27 @@ export class ClubManagementService {
       c.id === clubId ? { ...c, financialReserve: c.financialReserve + delta } : c,
     );
     return { ...state, world: { ...state.world, clubs } };
+  }
+
+  /** Credita um clube e registra a origem no extrato desse mesmo clube. */
+  private creditClub(
+    state: CampaignState,
+    clubId: string,
+    category: FinancialCategory,
+    amount: number,
+    description: string,
+  ): CampaignState {
+    const next = this.adjustClubReserve(state, clubId, amount);
+    return {
+      ...next,
+      financialHistory: appendTransaction(next.financialHistory, clubId, {
+        seasonNumber: state.season.seasonNumber,
+        category,
+        amount,
+        date: state.world.currentDate,
+        description,
+      }),
+    };
   }
 }
 

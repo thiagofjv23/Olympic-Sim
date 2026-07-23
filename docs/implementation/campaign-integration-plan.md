@@ -724,3 +724,25 @@ contraproposta, demissão antecipada (multa) e fim natural (sem multa) de treina
 agente livre, comprar anunciado (taxa ao vendedor), listar/retirar e liberar. E
 `tests/simulation/offer-evaluation.test.ts` — aceitar/contrapor/recusar, efeitos de ambição e
 prestígio, não exposição de ocultos, regras de multa/bônus/taxa e filtros.
+
+## 20. Mercado ampliado e contratos explícitos (schema v6)
+
+Este item substitui as limitações do addendum 19 sem remover compatibilidade com as ações
+anteriores. A especificação detalhada está em `docs/game-design/transfer-market.md`.
+
+- Jogador e IA podem propor por agentes livres, anunciados e não anunciados.
+- A negociação separa aceite da taxa pelo vendedor e aceite do contrato pelo atleta.
+- Não anunciados têm limiar maior, modificado por importância, escassez e contrato vigente.
+- Há duas janelas persistentes por temporada; avanço anual processa as restantes.
+- Propostas da IA por atletas do jogador aguardam decisão explícita.
+- Transferências são atômicas, definitivas e bloqueadas para repetição na mesma temporada.
+- O treinador do jogador não é mais renovado nem substituído automaticamente; atletas do
+  jogador seguem a mesma regra de renovação explícita.
+- Treinadores empregados podem ser abordados mediante compensação contratual.
+- Todos os clubes têm extrato e os dois lados de taxas/compensações são lançados.
+- O valor percebido usado por interface e IA não consulta potencial real ou Estrela.
+
+Testes de aceite: `tests/integration/transfer-negotiation.test.ts` cobre preço de não
+anunciado e duração contratual, contraproposta, atomicidade, recusa sem efeitos, proposta
+recebida da IA, duas janelas, expiração e renovação explícita de treinador. A suíte completa
+mantém os testes de mercado, campanha longa, persistência e ciclo olímpico.

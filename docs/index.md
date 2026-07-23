@@ -22,6 +22,8 @@ trajetórias que terminam em recordes e medalhas.
   (Fase 4): Dexie/IndexedDB, repositórios, exportação/importação e migrações.
 - [`game-design/progression.md`](game-design/progression.md) — Gestão (Fase 5):
   progressão por idade, treinadores, aposentadoria e finanças do clube.
+- [`game-design/transfer-market.md`](game-design/transfer-market.md) — Mercado:
+  compras definitivas, propostas, contratos, duas janelas e IA de clubes.
 - [`game-design/history.md`](game-design/history.md) — História (Fase 6): recordes,
   rivalidades, legado e Hall da Fama.
 - [`game-design/olympics.md`](game-design/olympics.md) — Ciclo olímpico (Fase 7):

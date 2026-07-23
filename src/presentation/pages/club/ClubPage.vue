@@ -99,6 +99,16 @@ const marketFilters = computed<MarketFilters>(() => ({
 }));
 
 const filteredFreeAgents = computed(() => game.filterFreeAgents(marketFilters.value).slice(0, 30));
+const filteredContractedAthletes = computed(() =>
+  game.filterApproachableAthletes(marketFilters.value).filter((athlete) => !!athlete.clubId).slice(0, 30),
+);
+const employedCoaches = computed(() =>
+  game.world.coaches.filter((coach) => coach.clubId && coach.clubId !== game.playerClubId).slice(0, 24),
+);
+const offerFees = reactive<Record<string, number | undefined>>({});
+const offerSalaries = reactive<Record<string, number | undefined>>({});
+const offerSeasons = reactive<Record<string, number | undefined>>({});
+const incomingCounters = reactive<Record<string, number | undefined>>({});
 
 /** Países presentes no mundo (para o filtro), sem repetição. */
 const countries = computed(() => [...new Set(game.world.athletes.map((a) => a.countryId))].sort());
@@ -108,10 +118,30 @@ function acceptableSalary(athleteId: string): number {
 }
 
 function signAthlete(athleteId: string): void {
-  run(() => game.signFreeAgent(athleteId));
+  proposeForAthlete(athleteId);
 }
 function buyAthlete(athleteId: string): void {
-  run(() => game.buyListedAthlete(athleteId));
+  proposeForAthlete(athleteId);
+}
+function proposeForAthlete(athleteId: string): void {
+  const preview = game.previewTransferOffer(athleteId);
+  run(() => game.submitTransferOffer(
+    athleteId,
+    offerFees[athleteId] ?? preview.suggestedFee,
+    {
+      salary: offerSalaries[athleteId] ?? preview.expectedSalary,
+      seasons: offerSeasons[athleteId] ?? 3,
+    },
+  ));
+}
+function offerAthleteName(athleteId: string): string {
+  return game.world.athletes.find((athlete) => athlete.id === athleteId)?.name ?? athleteId;
+}
+function offerClubName(clubId: string | undefined): string {
+  return game.world.clubs.find((club) => club.id === clubId)?.name ?? 'Agente livre';
+}
+function renewAthlete(athleteId: string): void {
+  run(() => game.renewAthlete(athleteId));
 }
 function listAthlete(athleteId: string): void {
   run(() => game.listAthleteForTransfer(athleteId));
@@ -276,6 +306,13 @@ function coachHireSalary(coachId: string): number {
 
           <div class="coach-actions">
             <button
+              type="button"
+              class="btn small"
+              @click="renewAthlete(athlete.id)"
+            >
+              Renovar contrato
+            </button>
+            <button
               v-if="!game.isListed(athlete.id)"
               type="button"
               class="btn small"
@@ -434,6 +471,30 @@ function coachHireSalary(coachId: string): number {
           </button>
         </div>
       </div>
+
+      <h2>Treinadores empregados</h2>
+      <div
+        v-for="coach in employedCoaches"
+        :key="coach.id"
+        class="coach"
+      >
+        <div class="coach-head">
+          <span class="name">{{ coach.name }}</span>
+          <span class="meta">{{ sportName(coach.sportId) }} · {{ offerClubName(coach.clubId) }}</span>
+        </div>
+        <div class="coach-meta">
+          <span>Qualidade {{ Math.round(coach.coachingQuality) }}</span>
+          <span>Reputação {{ Math.round(coach.reputation) }}</span>
+          <span>Compensação {{ formatCurrency(game.previewCoachApproach(coach.id).transferFee) }}</span>
+        </div>
+        <button
+          type="button"
+          class="btn small primary"
+          @click="run(() => game.approachCoach(coach.id))"
+        >
+          Fazer proposta
+        </button>
+      </div>
     </div>
 
     <!-- MERCADO -->
@@ -441,6 +502,110 @@ function coachHireSalary(coachId: string): number {
       v-else-if="tab === 'market'"
       class="market"
     >
+      <div class="market-window">
+        <strong>
+          {{ game.campaign.marketWindow.activeWindow === 'FIRST' ? '1ª janela' : game.campaign.marketWindow.activeWindow === 'SECOND' ? '2ª janela' : 'Mercado fechado' }}
+        </strong>
+        <span> · temporada {{ game.seasonsPlayed + 1 }}</span>
+        <button
+          v-if="game.campaign.marketWindow.activeWindow !== 'CLOSED'"
+          type="button"
+          class="btn small"
+          @click="run(() => game.advanceMarketWindow())"
+        >
+          Encerrar janela e processar IA
+        </button>
+      </div>
+
+      <h2>Propostas recebidas</h2>
+      <p
+        v-if="!game.incomingTransferOffers.length"
+        class="empty"
+      >
+        Nenhuma proposta recebida.
+      </p>
+      <div
+        v-for="offer in game.incomingTransferOffers"
+        :key="offer.id"
+        class="coach"
+      >
+        <div class="coach-head">
+          <span class="name">{{ offerAthleteName(offer.athleteId) }}</span>
+          <span class="meta">{{ offerClubName(offer.buyerClubId) }}</span>
+        </div>
+        <div class="coach-meta">
+          <span>Taxa {{ formatCurrency(offer.offeredFee) }}</span>
+          <span>Contrato proposto: {{ formatCurrency(offer.contractSalary) }} · {{ offer.contractSeasons }} temp.</span>
+        </div>
+        <div class="offer-form">
+          <input
+            v-model.number="incomingCounters[offer.id]"
+            type="number"
+            :placeholder="`Contraproposta acima de ${formatCurrency(offer.offeredFee)}`"
+          >
+          <button
+            type="button"
+            class="btn small primary"
+            @click="run(() => game.respondToIncomingTransfer(offer.id, 'ACCEPT'))"
+          >
+            Aceitar
+          </button>
+          <button
+            type="button"
+            class="btn small"
+            @click="run(() => game.respondToIncomingTransfer(offer.id, 'COUNTER', incomingCounters[offer.id]))"
+          >
+            Contrapor
+          </button>
+          <button
+            type="button"
+            class="btn small danger"
+            @click="run(() => game.respondToIncomingTransfer(offer.id, 'REJECT'))"
+          >
+            Recusar
+          </button>
+        </div>
+      </div>
+
+      <h2>Negociações ativas</h2>
+      <p
+        v-if="!game.activeTransferOffers.filter((offer) => offer.buyerClubId === game.playerClubId).length"
+        class="empty"
+      >
+        Nenhuma negociação ativa.
+      </p>
+      <div
+        v-for="offer in game.activeTransferOffers.filter((candidate) => candidate.buyerClubId === game.playerClubId)"
+        :key="offer.id"
+        class="coach"
+      >
+        <div class="coach-head">
+          <span class="name">{{ offerAthleteName(offer.athleteId) }}</span>
+          <span class="meta">{{ offer.status === 'CLUB_COUNTERED' ? 'Contraproposta do clube' : 'Contraproposta contratual' }}</span>
+        </div>
+        <div class="coach-meta">
+          <span v-if="offer.counterFee !== undefined">Taxa pedida {{ formatCurrency(offer.counterFee) }}</span>
+          <span v-if="offer.counterSalary !== undefined">Salário pedido {{ formatCurrency(offer.counterSalary) }} · {{ offer.counterSeasons }} temp.</span>
+          <span>Rodada {{ offer.negotiationRound }}/3</span>
+        </div>
+        <div class="coach-actions">
+          <button
+            type="button"
+            class="btn small primary"
+            @click="run(() => game.acceptTransferCounter(offer.id))"
+          >
+            Aceitar contraproposta
+          </button>
+          <button
+            type="button"
+            class="btn small danger"
+            @click="run(() => game.withdrawTransferOffer(offer.id))"
+          >
+            Desistir
+          </button>
+        </div>
+      </div>
+
       <div class="filters">
         <select v-model="filters.sportId">
           <option value="">
@@ -476,6 +641,54 @@ function coachHireSalary(coachId: string): number {
           type="number"
           placeholder="Pot. mín."
         >
+      </div>
+
+      <h2>Busca global — atletas sob contrato</h2>
+      <p class="empty">
+        Atletas não anunciados podem ser abordados, mas seus clubes exigem propostas próximas da avaliação total.
+      </p>
+      <div
+        v-for="athlete in filteredContractedAthletes"
+        :key="athlete.id"
+        class="coach"
+      >
+        <div class="coach-head">
+          <span class="name">{{ athlete.name }}</span>
+          <span class="meta">{{ sportName(athlete.sportId) }} · {{ athlete.age }}a</span>
+        </div>
+        <div class="coach-meta">
+          <span>{{ offerClubName(athlete.clubId) }}</span>
+          <span>{{ game.isListed(athlete.id) ? 'Anunciado' : 'Não anunciado' }}</span>
+          <span>Valor percebido {{ formatCurrency(game.athleteMarketValue(athlete)) }}</span>
+          <span>Contrato: {{ game.previewTransferOffer(athlete.id).contractSeasonsRemaining }} temp.</span>
+        </div>
+        <div class="offer-form">
+          <input
+            v-model.number="offerFees[athlete.id]"
+            type="number"
+            :placeholder="`Taxa sugerida ${formatCurrency(game.previewTransferOffer(athlete.id).suggestedFee)}`"
+          >
+          <input
+            v-model.number="offerSalaries[athlete.id]"
+            type="number"
+            :placeholder="`Salário sugerido ${formatCurrency(game.previewTransferOffer(athlete.id).expectedSalary)}`"
+          >
+          <input
+            v-model.number="offerSeasons[athlete.id]"
+            type="number"
+            min="1"
+            max="5"
+            placeholder="3 temp."
+          >
+          <button
+            type="button"
+            class="btn small primary"
+            :disabled="game.campaign.marketWindow.activeWindow === 'CLOSED'"
+            @click="proposeForAthlete(athlete.id)"
+          >
+            Fazer proposta
+          </button>
+        </div>
       </div>
 
       <h2>Anúncios de transferência</h2>
@@ -809,6 +1022,37 @@ function coachHireSalary(coachId: string): number {
   flex-wrap: wrap;
   gap: 0.4rem;
   margin-bottom: 0.5rem;
+}
+
+.market-window {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  padding: 0.65rem;
+  border-radius: 10px;
+  background: rgba(46, 107, 230, 0.12);
+}
+
+.market-window button {
+  margin-left: auto;
+}
+
+.offer-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-top: 0.5rem;
+}
+
+.offer-form input {
+  flex: 1;
+  min-width: 8rem;
+  padding: 0.4rem;
+  border-radius: 8px;
+  border: 1px solid rgba(128, 128, 128, 0.4);
+  background: transparent;
+  color: inherit;
 }
 
 .filters select,
