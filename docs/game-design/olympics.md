@@ -38,4 +38,22 @@ recordes (nível OLYMPIC ⇒ medalhas olímpicas e títulos mundiais).
   Jogos, distribui uma medalha de ouro por prova e credita medalhas olímpicas aos
   medalhistas via história.
 
-O app tem o botão **Disputar Jogos Olímpicos**, que mostra o quadro de medalhas.
+## Ciclo real de 4 temporadas (integrado à campanha)
+
+No fluxo de campanha (`AdvanceCampaignSeasonService`), a classificação é um **ciclo**:
+
+- **Janela** anos 2–4 do ciclo; **ranking olímpico** e **melhores marcas** contam
+  apenas o que acontece na janela (acumulados), e resetam a cada novo ciclo. A janela
+  é validada **explicitamente** pela data da marca (`achievedAt`) contra as datas
+  configuradas (limites inclusivos: abertura e encerramento são válidos): uma marca
+  melhor obtida **fora** da janela nunca substitui uma marca válida obtida dentro dela,
+  e o índice só é cumprido por marca dentro da janela.
+- A classificação é **encerrada antes** dos Jogos (ano 4); os Jogos usam **apenas** os
+  classificados; um único Jogos por ciclo.
+- Persistido em `CampaignState.olympicQualification`: janela, ranking, por prova o
+  índice, o limite por país, os classificados+método e os concorrentes diretos.
+- Notificações: índice atingido, entrada/saída da zona, limite do país, classificação
+  confirmada e medalha olímpica.
+
+Os Jogos **não** podem ser disputados manualmente fora do calendário — só ocorrem no
+ano 4, dentro do avanço de temporada.

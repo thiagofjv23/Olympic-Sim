@@ -1,11 +1,4 @@
-import {
-  RunCampaignService,
-  type CampaignConfig,
-} from '@/application/services/RunCampaignService';
-import { DEFAULT_RETIREMENT } from '@/domain/progression/Retirement';
-import { DEFAULT_AGE_CURVE, DEFAULT_PROGRESSION } from '@/config/balance/progression';
-import { DEFAULT_ECONOMY } from '@/config/economy/economy';
-import { DEFAULT_RIVALRY } from '@/config/balance/history';
+import { RunCampaignService } from '@/application/services/RunCampaignService';
 
 export interface BalanceReport {
   campaigns: number;
@@ -41,18 +34,7 @@ export class BalanceAnalyzer {
     const clubReserves: number[] = [];
 
     for (let i = 0; i < campaigns; i++) {
-      const config: CampaignConfig = {
-        seed: seedBase + i,
-        seasons: seasonsPerCampaign,
-        season: {
-          ageCurve: DEFAULT_AGE_CURVE,
-          progression: DEFAULT_PROGRESSION,
-          retirement: DEFAULT_RETIREMENT,
-          economy: DEFAULT_ECONOMY,
-        },
-        rivalry: DEFAULT_RIVALRY,
-      };
-      const { stats } = this.runner.execute(config);
+      const { stats } = this.runner.execute({ seed: seedBase + i, seasons: seasonsPerCampaign });
 
       championAges.push(...stats.worldChampionAges);
       recordBreaks.push(stats.recordBreaks);

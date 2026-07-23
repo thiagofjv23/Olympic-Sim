@@ -10,6 +10,8 @@ export interface ProgressionInputs {
   coachFactor: number;
   /** Fator da infraestrutura de treino (~0,6–1,4). */
   facilityFactor: number;
+  /** O atleta competiu na temporada? Descansar não rende experiência. Padrão: sim. */
+  competed?: boolean;
 }
 
 const ABILITY_KEYS: readonly (keyof SportAbilities)[] = [
@@ -19,9 +21,13 @@ const ABILITY_KEYS: readonly (keyof SportAbilities)[] = [
   'quaternary',
 ];
 
+/** Redução aplicada quando o treinador atua fora da sua especialidade esportiva. */
+export const OFF_SPECIALTY_PENALTY = 0.85;
+
 /**
  * Fator do treinador para um atleta, combinando qualidade técnica com a vertente
- * de desenvolvimento relevante (jovens antes do auge, elite depois).
+ * de desenvolvimento relevante (jovens antes do auge, elite depois) e a
+ * **especialidade** do treinador: fora do seu esporte, o desenvolvimento rende menos.
  */
 export function coachFactorFor(
   coach: Coach | undefined,
@@ -32,7 +38,8 @@ export function coachFactorFor(
   const relevantDevelopment =
     athlete.age < curve.peakStart ? coach.youthDevelopment : coach.eliteDevelopment;
   const blended = (coach.coachingQuality * 0.5 + relevantDevelopment * 0.5) / 100;
-  return 0.6 + blended * 0.8;
+  const specialty = coach.sportId === athlete.sportId ? 1 : OFF_SPECIALTY_PENALTY;
+  return (0.6 + blended * 0.8) * specialty;
 }
 
 /** Fator da instalação de treino (0–100) para a progressão. */
@@ -77,16 +84,15 @@ export function progressAthlete(
     abilities[key] = clamp(current + gain, 1, 100);
   }
 
+  // Experiência competitiva só é ganha ao competir; quem descansa não a acumula.
+  const experienceGain = inputs.competed === false ? 0 : config.experiencePerSeason;
+
   return {
     ...athlete,
     abilities,
     attributes: {
       ...athlete.attributes,
-      experience: clamp(
-        athlete.attributes.experience + config.experiencePerSeason,
-        0,
-        100,
-      ),
+      experience: clamp(athlete.attributes.experience + experienceGain, 0, 100),
     },
   };
 }

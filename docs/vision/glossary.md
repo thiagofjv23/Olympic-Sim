@@ -1046,6 +1046,23 @@ Instalação que melhora descoberta e avaliação de atletas.
 Nome recomendado no código:
 
 RecruitmentCenter
+Melhoria de instalação
+Investimento do jogador que eleva o nível de uma Instalação. Nunca é instantânea nem
+gratuita: tem custo (pago ao iniciar), nível-alvo limitado pelo máximo da instalação e
+duração em temporadas — a instalação só sobe de nível quando a melhoria conclui.
+
+Nome recomendado no código:
+
+FacilityUpgrade
+Diretriz do atleta
+Escolhas do jogador para um atleta do seu clube, persistidas entre temporadas e que
+dirigem a simulação: prova principal, treinador designado e se o atleta compete ou
+descansa (descansar não rende experiência e recupera condição pela instalação de
+recuperação).
+
+Nome recomendado no código:
+
+AthleteDirective
 Identidade do clube
 Conjunto de características históricas e estratégicas do Clube.
 
@@ -1154,7 +1171,10 @@ Nome recomendado no código:
 
 transferFee
 Proposta
-Oferta feita por um Clube a um atleta, staff ou outro Clube.
+Oferta de salário e duração feita por um Clube a um atleta ou treinador. A resposta é
+aceitar, recusar ou contrapor, ponderando ambição/reputação, salário, prestígio,
+oportunidade esportiva, duração e clube atual. A fórmula e os atributos ocultos nunca são
+exibidos; a interface só mostra o salário que seria aceito (`expectedSalary`).
 
 Nome recomendado no código:
 
@@ -1165,6 +1185,26 @@ Estimativa financeira de um atleta ou profissional.
 Nome recomendado no código:
 
 marketValue
+Anúncio de transferência
+Atleta disponibilizado para transferência pelo seu clube, com uma taxa pedida. Um clube
+comprador paga a taxa ao vendedor e negocia salário/duração com o atleta.
+
+Nome recomendado no código:
+
+TransferListing
+Multa de rescisão
+Valor devido ao demitir um contratado **durante** o contrato: salário × temporadas
+restantes × percentual de rescisão. Ao fim do contrato (0 temporada restante) não há multa.
+
+Nome recomendado no código:
+
+firingPenalty
+Bônus de assinatura
+Valor pago ao fechar (contratação ou renovação), múltiplo do salário. Entra no extrato.
+
+Nome recomendado no código:
+
+signingBonus
 Agente livre
 Pessoa sem contrato que pode negociar diretamente com clubes.
 
@@ -2039,6 +2079,20 @@ Nome recomendado no código:
 RetiredAthlete
 O registro do atleta não deve ser removido do banco.
 
+Retrato anual do atleta
+Registro serializável do estado **visível** de um atleta ao fim de uma temporada
+(idade, clube, treinador, aptidões, atributos visíveis, potencial estimado, diretriz
+de participação e se o atleta se aposentou naquela temporada — `retiredThisSeason`),
+usado para mostrar a evolução ao longo da carreira. Grava-se exatamente um por atleta
+processado na temporada — **inclusive quem se aposenta**, que recebe o retrato final
+antes de sair do elenco ativo; o aposentado conserva todos os anteriores e não recebe
+retratos posteriores. Nunca contém atributos ocultos, e a diferença entre temporadas é
+derivada dos próprios retratos (nunca armazenada em duplicidade).
+
+Nome recomendado no código:
+
+AthleteSeasonSnapshot
+
 Motivo da aposentadoria
 Fator principal registrado para o encerramento da carreira.
 
@@ -2140,7 +2194,12 @@ Nome recomendado no código:
 
 FinancialTransaction
 Categoria financeira
-Classificação de uma Transação financeira.
+Classificação de uma Transação financeira. Receitas: patrocínio (SPONSORSHIP),
+premiações (PRIZE_MONEY). Despesas: salários (PAYROLL), manutenção (MAINTENANCE),
+inscrições (ENTRY_FEES), viagens (TRAVEL), transferências (TRANSFER), melhorias de
+instalação (FACILITY_UPGRADE), contratação de treinador (COACH_FEE), bônus de assinatura
+(SIGNING_BONUS) e multa de rescisão (RELEASE_PENALTY). Todo valor exibido deriva das mesmas
+regras de economia usadas na simulação.
 
 Nome recomendado no código:
 
@@ -3040,3 +3099,124 @@ se existe risco de ambiguidade;
 se a documentação relacionada precisa ser atualizada.
 
 Toda alteração relevante neste documento deve ser registrada no Changelog do projeto.
+
+34. Estado de campanha
+Estado de campanha
+Agregado único e serializável que representa uma campanha inteira: Mundo, clube do
+jogador, temporada, ciclo olímpico, competições, resultados, rankings, recordes,
+rivalidades, conquistas, Hall da Fama, aposentados, histórico financeiro, decisões
+pendentes, notificações, estado dos PRNGs e versão de schema.
+
+Nome recomendado no código:
+
+CampaignState
+
+Snapshot de PRNG
+Estado serializável de um gerador pseudoaleatório (estado interno + amostra normal
+em cache), que permite salvar e restaurar a sequência exatamente.
+
+Nome recomendado no código:
+
+RngSnapshot
+
+Estados de PRNG
+Conjunto de snapshots dos PRNGs nomeados de uma campanha (competição, temporada, IA).
+
+Nome recomendado no código:
+
+RngStates
+
+Estado da temporada
+Ano-calendário, número de temporadas jogadas e fase atual da temporada.
+
+Nome recomendado no código:
+
+SeasonState
+
+Passo de temporada
+Serviço que avança a campanha em uma temporada (fluxo anual completo), coordenando os
+serviços existentes sem duplicar fórmulas e reconstruindo os serviços de runtime a
+partir do CampaignState.
+
+Nome recomendado no código:
+
+AdvanceCampaignSeasonService
+
+Classe anual de jovens
+Conjunto de atletas jovens gerado a cada temporada e distribuído aos clubes conforme a
+infraestrutura de recrutamento.
+
+Nome recomendado no código:
+
+YouthClass
+
+Agente livre
+Pessoa sem contrato, disponível para contratação no mercado (contrato expirado sem
+renovação).
+
+Nome recomendado no código:
+
+FreeAgent
+
+Janela classificatória
+Período do ciclo olímpico (anos 2 a 4) em que rankings e marcas contam para a
+classificação. Fora dela, os resultados não pontuam para os Jogos. A validade de uma
+marca é verificada explicitamente pela sua data (`achievedAt`) contra as datas
+configuradas da janela, com limites inclusivos (abertura e encerramento válidos); uma
+marca melhor obtida fora da janela não substitui uma marca válida obtida dentro dela.
+
+Nome recomendado no código:
+
+OlympicCycleWindow
+
+Ranking olímpico
+Ranking por prova construído apenas com os resultados da janela do ciclo (distinto do
+ranking mundial cumulativo).
+
+Concorrentes diretos
+Atletas imediatamente fora da zona de classificação de uma prova, competindo pelas
+últimas vagas.
+
+Nome recomendado no código:
+
+directCompetitors
+
+## Mercado de transferências
+
+Janela de transferências
+Um dos dois períodos anuais em que clubes podem negociar compras definitivas.
+
+Nome recomendado no código: `MarketWindow`
+
+Proposta de transferência
+Negociação persistente que reúne a taxa oferecida ao vendedor e os termos do futuro
+contrato do atleta.
+
+Nome recomendado no código: `TransferOffer`
+
+Contraproposta
+Resposta que altera a taxa de transferência (`CLUB_COUNTERED`) ou salário e duração
+(`CONTRACT_COUNTERED`).
+
+Registro de transferência
+Fato histórico imutável criado após os aceites do vendedor e do atleta.
+
+Nome recomendado no código: `TransferRecord`
+
+Valor percebido de mercado
+Estimativa baseada apenas em informações observáveis e usada por jogador e IA. Não
+confundir com a medida interna de balanceamento `marketValue`.
+
+Nome recomendado no código: `perceivedMarketValue`
+
+Atleta anunciado
+Atleta cujo clube declarou intenção de venda e preço pedido. Um atleta não anunciado
+também pode ser abordado, por um limiar maior.
+
+Nome recomendado no código: `TransferListing`
+
+Compensação de treinador
+Valor pago ao clube atual para contratar um treinador antes do término do vínculo.
+
+Empréstimo
+Operação fora do escopo: o jogo oferece somente compras definitivas.

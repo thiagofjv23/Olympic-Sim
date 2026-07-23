@@ -19,6 +19,20 @@ export class RivalryTracker {
     private readonly ids: IdFactory,
   ) {}
 
+  /** Reconstrói o rastreador a partir de rivalidades persistidas. */
+  static fromRivalries(
+    rivalries: readonly Rivalry[],
+    config: RivalryConfig,
+    ids: IdFactory,
+  ): RivalryTracker {
+    const tracker = new RivalryTracker(config, ids);
+    for (const rivalry of rivalries) {
+      const [a, b] = rivalryKey(rivalry.athleteAId, rivalry.athleteBId);
+      tracker.rivalries.set(`${a}|${b}`, { ...rivalry });
+    }
+    return tracker;
+  }
+
   /** Registra um encontro entre dois atletas, atualizando a rivalidade. */
   record(athleteA: string, athleteB: string, context: EncounterContext): Rivalry {
     const [a, b] = rivalryKey(athleteA, athleteB);

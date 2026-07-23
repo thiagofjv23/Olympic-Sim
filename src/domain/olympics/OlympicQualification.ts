@@ -1,4 +1,5 @@
 import { isBetterMark } from '@/domain/records/RecordEntry';
+import { isDateWithin, type GameDate } from '@/shared/dates/GameDate';
 
 /**
  * Classificação olímpica (ver glossário: OlympicQualification, QualificationSlot,
@@ -13,6 +14,8 @@ export interface QualificationCandidate {
   continentId: string;
   /** Melhor marca na prova; ausente quando a prova não produz marca (duelos). */
   bestMark?: number;
+  /** Data em que a melhor marca foi obtida (validada contra a janela classificatória). */
+  bestMarkDate?: GameDate;
   /** Posição no ranking mundial da prova (1 = melhor). */
   rankingPosition: number;
 }
@@ -38,6 +41,10 @@ export interface OlympicQualificationConfig {
   /** Índice mínimo; a direção segue `higherIsBetter`. */
   qualificationStandard: number;
   higherIsBetter: boolean;
+  /** Início da janela classificatória (marcas fora dela não contam). */
+  qualificationStartDate?: GameDate;
+  /** Fim da janela classificatória (data dos Jogos). */
+  qualificationEndDate?: GameDate;
 }
 
 /** Uma marca cumpre o índice classificatório? */
@@ -48,6 +55,20 @@ export function meetsStandard(
 ): boolean {
   if (mark === undefined) return false;
   return mark === standard || isBetterMark(mark, standard, higherIsBetter);
+}
+
+/**
+ * A marca do índice só é válida se foi obtida dentro da janela classificatória
+ * (limites inclusivos). Quando a config não define janela, mantém o comportamento
+ * anterior (sempre válida).
+ */
+export function markWithinQualificationWindow(
+  markDate: GameDate | undefined,
+  config: Pick<OlympicQualificationConfig, 'qualificationStartDate' | 'qualificationEndDate'>,
+): boolean {
+  if (!config.qualificationStartDate || !config.qualificationEndDate) return true;
+  if (!markDate) return false;
+  return isDateWithin(markDate, config.qualificationStartDate, config.qualificationEndDate);
 }
 
 /**
@@ -80,12 +101,14 @@ export class OlympicQualificationService {
       representedContinents.add(candidate.continentId);
     };
 
-    // 1. Índice mínimo.
+    // 1. Índice mínimo — a marca só conta se cumpre o índice E foi obtida dentro da
+    // janela classificatória configurada (validação explícita contra as datas).
     let standardUsed = 0;
     for (const candidate of byStrength) {
       if (standardUsed >= config.standardSlots) break;
       if (qualifiedIds.has(candidate.athleteId)) continue;
       if (!meetsStandard(candidate.bestMark, config.qualificationStandard, config.higherIsBetter)) continue;
+      if (!markWithinQualificationWindow(candidate.bestMarkDate, config)) continue;
       if (!canAdd(candidate.countryId)) continue;
       add(candidate, 'STANDARD');
       standardUsed++;

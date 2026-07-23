@@ -8,12 +8,18 @@ export interface ProgressionConfig {
   experiencePerSeason: number;
   /** Multiplicador de ganho por curva de maturação. */
   maturationMultiplier: Record<'EARLY' | 'NORMAL' | 'LATE', number>;
+  /**
+   * Fração da lacuna de condição recuperada por um atleta que descansa, por ponto de
+   * nível da instalação de recuperação (efeito documentado da instalação Recuperação).
+   */
+  restConditionRecoveryPerLevel: number;
 }
 
 export const DEFAULT_PROGRESSION: ProgressionConfig = {
   developmentRate: 0.35,
   experiencePerSeason: 8,
   maturationMultiplier: { EARLY: 1.15, NORMAL: 1.0, LATE: 0.88 },
+  restConditionRecoveryPerLevel: 0.006,
 };
 
 /** Curva de idade genérica do MVP (inspirada na visão, seção 12). */

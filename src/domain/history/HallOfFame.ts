@@ -30,6 +30,13 @@ export class HallOfFame {
 
   constructor(private readonly ids: IdFactory) {}
 
+  /** Reconstrói o Hall da Fama a partir de induções persistidas. */
+  static fromEntries(entries: readonly HallOfFameEntry[], ids: IdFactory): HallOfFame {
+    const hof = new HallOfFame(ids);
+    for (const entry of entries) hof.entries.push({ ...entry });
+    return hof;
+  }
+
   /**
    * Considera a indução de um atleta ao se aposentar. Retorna a entrada criada, ou
    * `null` se o legado não atingir o limiar.

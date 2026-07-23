@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { useGameStore } from '@/app/stores/gameStore';
+import { eventById } from '@/config/events/mvpEvents';
+import { MVP_SPORTS } from '@/config/sports/mvpSports';
 
 const game = useGameStore();
 
@@ -8,46 +10,47 @@ const athleteName = (athleteId: string): string =>
 
 const countryName = (countryId: string): string =>
   game.world.countries.find((c) => c.id === countryId)?.name ?? countryId;
+
+const eventLabel = (eventId: string): string => {
+  const event = eventById(eventId);
+  if (!event) return eventId;
+  const sport = MVP_SPORTS.find((s) => s.id === event.sportId)?.name ?? event.sportId;
+  const gender = event.gender === 'MALE' ? 'M' : 'F';
+  return `${sport} · ${event.disciplineId} (${gender})`;
+};
 </script>
 
 <template>
   <section>
     <h1>Competições</h1>
     <p class="subtitle">
-      Temporada {{ game.world.currentDate.year }}
+      Temporada {{ game.currentYear }} · ano {{ game.olympicCycleYear }} do ciclo
     </p>
 
-    <div class="actions">
-      <button
-        class="btn"
-        type="button"
-        @click="game.runWorldChampionship()"
-      >
-        Disputar Mundial de 100 m
-      </button>
-      <button
-        class="btn primary"
-        type="button"
-        @click="game.runOlympicGames()"
-      >
-        Disputar Jogos Olímpicos
-      </button>
-    </div>
+    <button
+      class="btn primary"
+      type="button"
+      @click="game.advanceSeason()"
+    >
+      Avançar temporada
+    </button>
 
     <section
-      v-if="game.podium.length"
+      v-if="game.latestResults.length"
       class="card"
     >
-      <h2>Mundial de 100 m — pódio</h2>
-      <ol>
+      <h2>Resultados da última temporada</h2>
+      <ul>
         <li
-          v-for="place in game.podium"
-          :key="place.athleteId"
+          v-for="result in game.latestResults"
+          :key="result.editionId"
         >
-          <span>{{ athleteName(place.athleteId) }} ({{ place.countryId }})</span>
-          <span class="value">{{ place.value?.toFixed(2) }} s</span>
+          <span class="ev">{{ eventLabel(result.eventId) }}</span>
+          <span class="who">
+            🥇 {{ athleteName(result.standings[0].athleteId) }} ({{ result.standings[0].countryId }})
+          </span>
         </li>
-      </ol>
+      </ul>
     </section>
 
     <section
@@ -81,12 +84,6 @@ const countryName = (countryId: string): string =>
   margin-top: 0.25rem;
 }
 
-.actions {
-  display: grid;
-  gap: 0.5rem;
-  margin: 1rem 0;
-}
-
 .btn {
   border: 1px solid rgba(128, 128, 128, 0.35);
   background: transparent;
@@ -94,6 +91,8 @@ const countryName = (countryId: string): string =>
   border-radius: 8px;
   padding: 0.6rem 1rem;
   cursor: pointer;
+  width: 100%;
+  margin: 1rem 0;
 }
 
 .btn.primary {
@@ -109,20 +108,22 @@ const countryName = (countryId: string): string =>
   padding: 1rem;
 }
 
-.card ol {
-  padding-left: 1.2rem;
+.card ul {
+  list-style: none;
+  padding: 0;
   margin: 0.5rem 0 0;
 }
 
 .card li {
   display: flex;
   justify-content: space-between;
+  gap: 1rem;
   padding: 0.3rem 0;
+  font-size: 0.88rem;
 }
 
-.value {
-  font-variant-numeric: tabular-nums;
-  opacity: 0.85;
+.ev {
+  opacity: 0.75;
 }
 
 table {

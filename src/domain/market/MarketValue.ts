@@ -8,20 +8,35 @@ export function averageAbility(athlete: Athlete): number {
 }
 
 /**
- * Valor de mercado de um atleta (ver glossário: Valor de mercado → marketValue).
- *
- * Combina a aptidão atual (superlinear, para valorizar a elite), o potencial ainda
- * não atingido e o traço Estrela, com queda pela idade após o auge de valorização.
+ * Valor interno completo, usado apenas por análises de balanceamento. Pode incluir
+ * características ocultas e, por isso, não deve orientar a IA ou a interface.
  */
 export function marketValue(athlete: Athlete, config: MarketConfig): number {
   const ability = averageAbility(athlete);
   const base = Math.pow(ability, 1.5) * config.abilityFactor;
   const potentialHeadroom = Math.max(0, athlete.hidden.truePotential - ability);
   const potentialBonus = potentialHeadroom * config.potentialFactor;
+  const starFactor = 1 + (athlete.hidden.starFactor / 100) * config.starMultiplier;
 
   const yearsPastPeak = Math.max(0, athlete.age - config.valuePeakAge);
   const ageFactor = Math.max(0.1, 1 - yearsPastPeak * config.ageDeclinePerYear);
-  const starFactor = 1 + (athlete.hidden.starFactor / 100) * config.starMultiplier;
-
   return Math.round((base + potentialBonus) * ageFactor * starFactor);
+}
+
+/**
+ * Avaliação percebida por clubes e jogador, formada exclusivamente por informações
+ * observáveis. Esta é a fonte canônica para propostas e anúncios.
+ */
+export function perceivedMarketValue(athlete: Athlete, config: MarketConfig): number {
+  const ability = averageAbility(athlete);
+  const base = Math.pow(ability, 1.5) * config.abilityFactor;
+  const potentialHeadroom = Math.max(0, athlete.estimatedPotential - ability);
+  const potentialBonus = potentialHeadroom * config.potentialFactor;
+  const visibleTrackRecord =
+    ((athlete.attributes.experience + athlete.attributes.consistency) / 2) *
+    config.visibleTrackRecordFactor;
+
+  const yearsPastPeak = Math.max(0, athlete.age - config.valuePeakAge);
+  const ageFactor = Math.max(0.1, 1 - yearsPastPeak * config.ageDeclinePerYear);
+  return Math.round((base + potentialBonus) * ageFactor * (1 + visibleTrackRecord / 100));
 }

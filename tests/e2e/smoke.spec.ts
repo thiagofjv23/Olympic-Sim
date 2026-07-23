@@ -26,3 +26,24 @@ test('avança a temporada a partir da dashboard', async ({ page }) => {
   await page.getByRole('button', { name: 'Avançar temporada' }).click();
   await expect(page.getByText(/aposentadoria\(s\) na última temporada/)).toBeVisible();
 });
+
+test('inicia uma campanha escolhendo o clube e gere o elenco', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Menu' }).click();
+
+  // Nova campanha: gerar mundo e escolher explicitamente um clube.
+  await page.getByRole('button', { name: 'Gerar mundo' }).click();
+  await expect(page.getByText('Selecione o clube controlado:')).toBeVisible();
+  await page.locator('button.club').first().click();
+  await page.getByRole('button', { name: 'Iniciar campanha' }).click();
+
+  // Vai para o clube e percorre as abas de gestão.
+  await page.getByRole('link', { name: 'Clube' }).click();
+  await expect(page.getByRole('button', { name: 'Elenco' })).toBeVisible();
+  await page.getByRole('button', { name: 'Instalações' }).click();
+  await expect(page.getByRole('button', { name: 'Melhorar' }).first()).toBeVisible();
+  await page.getByRole('button', { name: 'Mercado', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Agentes livres' })).toBeVisible();
+  await page.getByRole('button', { name: 'Finanças' }).click();
+  await expect(page.getByRole('heading', { name: 'Receitas' })).toBeVisible();
+});

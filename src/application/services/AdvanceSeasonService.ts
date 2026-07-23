@@ -15,6 +15,7 @@ import type { RandomGenerator } from '@/domain/simulation/RandomGenerator';
 import type { EconomyConfig } from '@/config/economy/economy';
 import type { ProgressionConfig } from '@/config/balance/progression';
 import { addDays, DAYS_PER_YEAR } from '@/shared/dates/GameDate';
+import { clamp } from '@/shared/math/clamp';
 
 export interface SeasonConfig {
   ageCurve: AgeCurve;
@@ -23,8 +24,22 @@ export interface SeasonConfig {
   economy: EconomyConfig;
 }
 
+/**
+ * Contexto opcional dirigido pelas diretrizes do jogador. Sem contexto, o serviço
+ * mantém o comportamento padrão (treinador do clube; todos competem).
+ */
+export interface SeasonProgressionContext {
+  /** Treinador designado a um atleta (sobrepõe o treinador do clube). */
+  coachForAthlete?(athlete: Athlete): Coach | undefined;
+  /** O atleta está descansando nesta temporada (não compete)? */
+  isResting?(athleteId: string): boolean;
+}
+
 export interface ClubSeasonFinances {
   clubId: string;
+  sponsorship: number;
+  payroll: number;
+  maintenance: number;
   net: number;
   balanceAfter: number;
 }
@@ -32,6 +47,8 @@ export interface ClubSeasonFinances {
 export interface SeasonReport {
   year: number;
   retiredAthleteIds: string[];
+  /** Snapshots (já envelhecidos) dos atletas aposentados nesta temporada. */
+  retiredAthletes: Athlete[];
   clubFinances: ClubSeasonFinances[];
 }
 
@@ -46,30 +63,50 @@ export class AdvanceSeasonService {
     world: World,
     config: SeasonConfig,
     rng: RandomGenerator,
+    context: SeasonProgressionContext = {},
   ): { world: World; report: SeasonReport } {
     const coachByClub = this.indexCoachesByClub(world.coaches);
     const clubById = new Map(world.clubs.map((club) => [club.id, club]));
 
     const survivors: Athlete[] = [];
     const retiredAthleteIds: string[] = [];
+    const retiredAthletes: Athlete[] = [];
 
     for (const athlete of world.athletes) {
       const aged: Athlete = { ...athlete, age: athlete.age + 1 };
       const club = aged.clubId ? clubById.get(aged.clubId) : undefined;
-      const coach = aged.clubId ? coachByClub.get(aged.clubId) : undefined;
+      const coach =
+        context.coachForAthlete?.(aged) ?? (aged.clubId ? coachByClub.get(aged.clubId) : undefined);
+      const resting = context.isResting?.(athlete.id) ?? false;
 
-      const progressed = progressAthlete(
+      let progressed = progressAthlete(
         aged,
         config.ageCurve,
         {
           coachFactor: coachFactorFor(coach, aged, config.ageCurve),
           facilityFactor: facilityFactorFor(club?.facilities.training ?? 50),
+          competed: !resting,
         },
         config.progression,
       );
 
+      // Efeito da instalação de Recuperação: quem descansa recupera condição.
+      if (resting && club) {
+        const gap = 100 - progressed.attributes.condition;
+        const recovered =
+          gap * club.facilities.recovery * config.progression.restConditionRecoveryPerLevel;
+        progressed = {
+          ...progressed,
+          attributes: {
+            ...progressed.attributes,
+            condition: clamp(progressed.attributes.condition + recovered, 0, 100),
+          },
+        };
+      }
+
       if (decidesToRetire(progressed, config.ageCurve, config.retirement, rng)) {
         retiredAthleteIds.push(progressed.id);
+        retiredAthletes.push(progressed);
       } else {
         survivors.push(progressed);
       }
@@ -95,6 +132,7 @@ export class AdvanceSeasonService {
       report: {
         year: world.currentDate.year,
         retiredAthleteIds,
+        retiredAthletes,
         clubFinances,
       },
     };
@@ -120,7 +158,14 @@ export class AdvanceSeasonService {
     const updatedClubs = clubs.map((club) => {
       const finances = computeSeasonFinances(club, contracts, economy);
       const balanceAfter = club.financialReserve + finances.net;
-      clubFinances.push({ clubId: club.id, net: finances.net, balanceAfter });
+      clubFinances.push({
+        clubId: club.id,
+        sponsorship: finances.sponsorship,
+        payroll: finances.payroll,
+        maintenance: finances.maintenance,
+        net: finances.net,
+        balanceAfter,
+      });
       return {
         ...club,
         financialReserve: balanceAfter,

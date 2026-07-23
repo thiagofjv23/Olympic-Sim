@@ -10,6 +10,24 @@ export interface MarketConfig {
   ageDeclinePerYear: number;
   /** Idade a partir da qual o valor começa a cair. */
   valuePeakAge: number;
+  /** Peso da experiência e constância visíveis na avaliação pública. */
+  visibleTrackRecordFactor: number;
+  /** Multiplicador mínimo para aceitar atleta já anunciado. */
+  listedAcceptanceFactor: number;
+  /** Multiplicador mínimo para atleta que o clube não pretende vender. */
+  unlistedAcceptanceFactor: number;
+  /** Parcela do limiar abaixo da qual o vendedor recusa sem contraproposta. */
+  counterOfferFloorFactor: number;
+  /** Prêmio máximo por importância e escassez no elenco. */
+  squadImportancePremium: number;
+  scarcityPremium: number;
+  /** Influência de cada temporada restante do contrato na taxa. */
+  contractSeasonPremium: number;
+  maxContractPremiumSeasons: number;
+  /** Quantidade máxima de rodadas por negociação. */
+  maxNegotiationRounds: number;
+  /** Quantidade máxima de propostas de IA recebidas por janela. */
+  maxIncomingOffersPerWindow: number;
 }
 
 export const DEFAULT_MARKET: MarketConfig = {
@@ -18,6 +36,16 @@ export const DEFAULT_MARKET: MarketConfig = {
   starMultiplier: 1.5,
   ageDeclinePerYear: 0.08,
   valuePeakAge: 27,
+  visibleTrackRecordFactor: 0.12,
+  listedAcceptanceFactor: 0.9,
+  unlistedAcceptanceFactor: 1.12,
+  counterOfferFloorFactor: 0.82,
+  squadImportancePremium: 0.3,
+  scarcityPremium: 0.2,
+  contractSeasonPremium: 0.07,
+  maxContractPremiumSeasons: 5,
+  maxNegotiationRounds: 3,
+  maxIncomingOffersPerWindow: 4,
 };
 
 /** Pesos da avaliação de interesse da IA de clubes (visão, seção 17). */
@@ -32,6 +60,10 @@ export interface ClubAIConfig {
   financialRiskWeight: number;
   /** Fração da reserva acima da qual a contratação é vista como arriscada. */
   riskReserveFraction: number;
+  /** Limite de atletas por modalidade num clube da IA; o excedente é liberado. */
+  maxAthletesPerSport: number;
+  /** Probabilidade de a IA renovar o contrato de um treinador expirado (senão o libera). */
+  staffRenewalChance: number;
 }
 
 export const DEFAULT_CLUB_AI: ClubAIConfig = {
@@ -44,4 +76,6 @@ export const DEFAULT_CLUB_AI: ClubAIConfig = {
   agePenaltyWeight: 0.6,
   financialRiskWeight: 1.0,
   riskReserveFraction: 0.5,
+  maxAthletesPerSport: 8,
+  staffRenewalChance: 0.8,
 };

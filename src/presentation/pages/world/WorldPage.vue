@@ -15,9 +15,10 @@ const countryRows = computed(() =>
     .sort((a, b) => b.athletes - a.athletes),
 );
 
+// Ordena pelo potencial ESTIMADO (visível); nunca pelo potencial real (oculto).
 const topTalents = computed(() =>
   [...game.world.athletes]
-    .sort((a, b) => b.hidden.truePotential - a.hidden.truePotential)
+    .sort((a, b) => b.estimatedPotential - a.estimatedPotential)
     .slice(0, 5),
 );
 
@@ -39,11 +40,8 @@ const sportName = (sportId: string): string =>
           v-for="athlete in topTalents"
           :key="athlete.id"
         >
-          <span>
-            {{ athlete.name }} ({{ athlete.countryId }})
-            <span v-if="athlete.hidden.starFactor >= 60">⭐</span>
-          </span>
-          <span class="meta">{{ sportName(athlete.sportId) }} · pot. {{ Math.round(athlete.hidden.truePotential) }}</span>
+          <span>{{ athlete.name }} ({{ athlete.countryId }})</span>
+          <span class="meta">{{ sportName(athlete.sportId) }} · pot. est. {{ Math.round(athlete.estimatedPotential) }}</span>
         </li>
       </ul>
     </section>

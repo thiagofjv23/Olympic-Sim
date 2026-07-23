@@ -16,6 +16,16 @@ export interface RandomGenerator {
 }
 
 /**
+ * Estado serializável de um PRNG. Inclui o `state` de 32 bits e a amostra normal
+ * em cache do Box-Muller (`spareNormal`), sem a qual a sequência não é restaurada
+ * fielmente após uma chamada a `normal()`.
+ */
+export interface RngSnapshot {
+  state: number;
+  spareNormal: number | null;
+}
+
+/**
  * Gerador de números pseudoaleatórios determinístico baseado em Seed.
  *
  * Usa o algoritmo mulberry32: rápido, com estado de 32 bits e reprodutível entre
@@ -29,6 +39,19 @@ export class SeededRandomGenerator implements RandomGenerator {
   constructor(seed: number) {
     // Normaliza a seed para um inteiro de 32 bits sem sinal.
     this.state = seed >>> 0;
+  }
+
+  /** Reconstrói um gerador a partir de um estado previamente capturado. */
+  static fromSnapshot(snapshot: RngSnapshot): SeededRandomGenerator {
+    const generator = new SeededRandomGenerator(0);
+    generator.state = snapshot.state >>> 0;
+    generator.spareNormal = snapshot.spareNormal;
+    return generator;
+  }
+
+  /** Captura o estado atual do gerador para persistência/restauração. */
+  snapshot(): RngSnapshot {
+    return { state: this.state, spareNormal: this.spareNormal };
   }
 
   next(): number {

@@ -1,56 +1,70 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue';
+import { useRouter } from 'vue-router';
 import { useGameStore } from '@/app/stores/gameStore';
-import { SaveManager } from '@/application/services/SaveManager';
-import { DexieSaveRepository } from '@/infrastructure/database/repositories/DexieSaveRepository';
-import { GameDatabase } from '@/infrastructure/database/GameDatabase';
+import type { SelectableClub } from '@/application/campaign/createCampaign';
 import type { GameSaveMetadata } from '@/domain/save/GameSave';
+import { countryName, facilityLabel, formatCurrency } from '@/presentation/formatters/labels';
 
 const game = useGameStore();
+const router = useRouter();
+
 const seedInput = ref(game.seed);
+const clubOptions = ref<SelectableClub[]>([]);
+const selectedClubId = ref<string | null>(null);
 const saves = ref<GameSaveMetadata[]>([]);
 const status = ref('');
 
-const manager = new SaveManager(new DexieSaveRepository(new GameDatabase()));
-
 async function refreshSaves(): Promise<void> {
   try {
-    saves.value = await manager.list();
+    saves.value = await game.listSaves();
   } catch {
     status.value = 'Não foi possível listar os saves.';
   }
 }
 
-function startNewGame(): void {
-  game.newGame(Number(seedInput.value) || 1);
-  status.value = `Novo mundo gerado (seed #${game.seed}).`;
+/** Gera o mundo e apresenta os clubes; o jogador precisa escolher (não auto-seleciona). */
+function previewClubs(): void {
+  clubOptions.value = game.previewClubs(Number(seedInput.value) || 1);
+  selectedClubId.value = null;
+  status.value = `Escolha o clube que você vai comandar (seed #${Number(seedInput.value) || 1}).`;
 }
 
-function randomGame(): void {
+function randomSeed(): void {
   seedInput.value = Math.floor(Math.random() * 1_000_000);
-  startNewGame();
+  previewClubs();
+}
+
+function confirmClub(): void {
+  if (!selectedClubId.value) return;
+  game.newGame(Number(seedInput.value) || 1, selectedClubId.value);
+  status.value = `Campanha iniciada com ${clubName(selectedClubId.value)}.`;
+  clubOptions.value = [];
+  selectedClubId.value = null;
+  void router.push('/');
+}
+
+function clubName(clubId: string): string {
+  return clubOptions.value.find((c) => c.clubId === clubId)?.name ?? clubId;
 }
 
 async function saveGame(): Promise<void> {
-  const save = manager.createSave(
-    `Temporada ${game.world.currentDate.year} — seed #${game.seed}`,
-    game.world,
-    game.playerClubId,
-  );
-  await manager.persist(save);
-  status.value = 'Campanha salva.';
-  await refreshSaves();
+  try {
+    await game.saveCampaign(`Temporada ${game.currentYear} — seed #${game.seed}`);
+    status.value = 'Campanha salva.';
+    await refreshSaves();
+  } catch {
+    status.value = 'Não foi possível salvar.';
+  }
 }
 
 async function loadGame(id: string): Promise<void> {
-  const save = await manager.load(id);
-  if (!save) return;
-  game.loadWorld(save.world, save.playerClubId, save.seed);
-  status.value = `Campanha "${save.name}" carregada.`;
+  const ok = await game.loadCampaign(id);
+  status.value = ok ? 'Campanha carregada.' : 'Não foi possível carregar.';
 }
 
 async function removeSave(id: string): Promise<void> {
-  await manager.remove(id);
+  await game.deleteSave(id);
   await refreshSaves();
 }
 
@@ -76,16 +90,60 @@ onMounted(refreshSaves);
         <button
           class="btn primary"
           type="button"
-          @click="startNewGame"
+          @click="previewClubs"
         >
           Gerar mundo
         </button>
         <button
           class="btn"
           type="button"
-          @click="randomGame"
+          @click="randomSeed"
         >
           Seed aleatória
+        </button>
+      </div>
+
+      <div
+        v-if="clubOptions.length"
+        class="clubs"
+      >
+        <p class="hint">
+          Selecione o clube controlado:
+        </p>
+        <button
+          v-for="club in clubOptions"
+          :key="club.clubId"
+          type="button"
+          class="club"
+          :class="{ selected: selectedClubId === club.clubId }"
+          @click="selectedClubId = club.clubId"
+        >
+          <div class="club-head">
+            <span class="club-name">{{ club.name }}</span>
+            <span class="club-country">{{ countryName(club.countryId) }}</span>
+          </div>
+          <div class="club-meta">
+            <span>Prestígio {{ Math.round(club.prestige) }}</span>
+            <span>Orçamento {{ formatCurrency(club.budget) }}</span>
+            <span>{{ club.rosterSize }} atletas</span>
+          </div>
+          <div class="club-meta">
+            <span>{{ facilityLabel('training') }} {{ Math.round(club.facilities.training) }}</span>
+            <span>{{ facilityLabel('recovery') }} {{ Math.round(club.facilities.recovery) }}</span>
+            <span>{{ facilityLabel('recruitment') }} {{ Math.round(club.facilities.recruitment) }}</span>
+          </div>
+          <div class="club-coach">
+            Treinador: {{ club.coachName ?? '—' }}
+          </div>
+        </button>
+
+        <button
+          class="btn primary full"
+          type="button"
+          :disabled="!selectedClubId"
+          @click="confirmClub"
+        >
+          Iniciar campanha
         </button>
       </div>
     </section>
@@ -183,8 +241,70 @@ onMounted(refreshSaves);
   color: #fff;
 }
 
+.btn.primary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .btn.full {
   width: 100%;
+  margin-top: 0.75rem;
+}
+
+.clubs {
+  margin-top: 1rem;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.hint {
+  font-size: 0.85rem;
+  opacity: 0.75;
+}
+
+.club {
+  text-align: left;
+  background: rgba(128, 128, 128, 0.08);
+  border: 1px solid rgba(128, 128, 128, 0.25);
+  border-radius: 10px;
+  padding: 0.7rem;
+  color: inherit;
+  cursor: pointer;
+  display: grid;
+  gap: 0.3rem;
+}
+
+.club.selected {
+  border-color: #2e6be6;
+  background: rgba(46, 107, 230, 0.12);
+}
+
+.club-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.club-name {
+  font-weight: 600;
+}
+
+.club-country {
+  opacity: 0.7;
+  font-size: 0.85rem;
+}
+
+.club-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  font-size: 0.78rem;
+  opacity: 0.85;
+}
+
+.club-coach {
+  font-size: 0.78rem;
+  opacity: 0.7;
 }
 
 .saves {

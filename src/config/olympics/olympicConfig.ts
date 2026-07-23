@@ -4,6 +4,7 @@ import {
   producesMeasurableResult,
   type SportEvent,
 } from '@/domain/competition/SportEvent';
+import type { OlympicCycleWindow } from '@/domain/campaign/CampaignState';
 import type { OlympicQualificationConfig } from '@/domain/olympics/OlympicQualification';
 import { DEFAULT_POINTS_TABLE } from '@/config/competitions/mvpCompetitions';
 
@@ -30,7 +31,10 @@ function standardFor(event: SportEvent): number {
   return 0;
 }
 
-export function olympicQualificationFor(event: SportEvent): OlympicQualificationConfig {
+export function olympicQualificationFor(
+  event: SportEvent,
+  window?: OlympicCycleWindow,
+): OlympicQualificationConfig {
   const measurable = producesMeasurableResult(event);
   return {
     eventId: event.id,
@@ -39,6 +43,8 @@ export function olympicQualificationFor(event: SportEvent): OlympicQualification
     standardSlots: measurable ? DEFAULT_OLYMPIC_SLOTS.standardSlots : 0,
     qualificationStandard: standardFor(event),
     higherIsBetter: higherIsBetterFor(event),
+    qualificationStartDate: window?.startDate,
+    qualificationEndDate: window?.endDate,
   };
 }
 

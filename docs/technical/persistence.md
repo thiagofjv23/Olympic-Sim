@@ -47,6 +47,13 @@ Separadas das migrações do banco: `CURRENT_SCHEMA_VERSION` e um registro
 migrações em sequência da versão do Save até a atual, e recusa Saves de uma versão
 **futura** (produzidos por um jogo mais novo).
 
+### Schema v6
+
+A migração v5→v6 acrescenta `marketWindow`, `transferOffers`, `transferHistory`,
+`contractHistory` e `transferredAthleteIds`. Ela também cria um `ClubLedger` para cada
+clube. O `openingBalance` é inferido como reserva atual menos a soma do extrato existente,
+preservando exatamente o saldo e todas as transações do save v5.
+
 ## Garantias verificadas por teste
 
 - Round-trip export→import preserva o conteúdo; checksum adulterado é rejeitado.

@@ -22,6 +22,8 @@ trajetórias que terminam em recordes e medalhas.
   (Fase 4): Dexie/IndexedDB, repositórios, exportação/importação e migrações.
 - [`game-design/progression.md`](game-design/progression.md) — Gestão (Fase 5):
   progressão por idade, treinadores, aposentadoria e finanças do clube.
+- [`game-design/transfer-market.md`](game-design/transfer-market.md) — Mercado:
+  compras definitivas, propostas, contratos, duas janelas e IA de clubes.
 - [`game-design/history.md`](game-design/history.md) — História (Fase 6): recordes,
   rivalidades, legado e Hall da Fama.
 - [`game-design/olympics.md`](game-design/olympics.md) — Ciclo olímpico (Fase 7):
@@ -30,6 +32,9 @@ trajetórias que terminam em recordes e medalhas.
   (Fase 8): valor de mercado, IA de clubes, campanhas e simulações massivas.
 - [`technical/interface.md`](technical/interface.md) — Interface final (Fase 9):
   estado Pinia, navegação mobile de cinco abas e telas dedicadas.
+- [`implementation/campaign-integration-plan.md`](implementation/campaign-integration-plan.md)
+  — Plano canônico de integração da campanha: `CampaignState` serializável, fluxo de
+  temporada, ciclo olímpico, persistência/migração e matriz de integração.
 
 ## Estrutura planejada
 

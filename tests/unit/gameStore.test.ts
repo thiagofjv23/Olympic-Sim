@@ -7,35 +7,40 @@ describe('gameStore', () => {
     setActivePinia(createPinia());
   });
 
-  it('inicia com um mundo e um pódio do Mundial', () => {
+  it('inicia com uma campanha e um mundo', () => {
     const game = useGameStore();
     expect(game.world.athletes.length).toBeGreaterThan(0);
     expect(game.playerClubId).toBe(game.world.clubs[0].id);
-    expect(game.podium.length).toBe(3);
+    expect(game.seasonsPlayed).toBe(0);
   });
 
-  it('avança a temporada envelhecendo o mundo', () => {
+  it('não simula nada automaticamente ao iniciar (sem Mundial fixo)', () => {
+    const game = useGameStore();
+    expect(game.latestResults).toHaveLength(0);
+    expect(game.activeWorldRecords).toHaveLength(0);
+    expect(game.medalTable).toHaveLength(0);
+  });
+
+  it('avança a temporada envelhecendo o mundo e produzindo resultados', () => {
     const game = useGameStore();
     const year = game.world.currentDate.year;
     game.advanceSeason();
     expect(game.world.currentDate.year).toBe(year + 1);
     expect(game.seasonsPlayed).toBe(1);
+    expect(game.latestResults.length).toBeGreaterThan(0);
   });
 
   it('gera um novo mundo com outra seed', () => {
     const game = useGameStore();
-    const firstAthlete = game.world.athletes[0].id;
     game.newGame(999);
     expect(game.seed).toBe(999);
     expect(game.seasonsPlayed).toBe(0);
-    // Mundo diferente (outra seed).
-    expect(game.world.athletes[0].name).toBeDefined();
-    expect(firstAthlete).toBeDefined();
+    expect(game.world.athletes.length).toBeGreaterThan(0);
   });
 
-  it('disputa os Jogos Olímpicos e preenche o quadro de medalhas', () => {
+  it('disputa os Jogos Olímpicos ao completar o 4º ano do ciclo', () => {
     const game = useGameStore();
-    game.runOlympicGames();
+    for (let i = 0; i < 4; i++) game.advanceSeason();
     expect(game.medalTable.length).toBeGreaterThan(0);
     const totalGold = game.medalTable.reduce((sum, row) => sum + row.gold, 0);
     expect(totalGold).toBeGreaterThan(0);

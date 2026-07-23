@@ -1,12 +1,12 @@
-import type { World } from '@/domain/world/World';
+import type { CampaignState } from '@/domain/campaign/CampaignState';
 import type { GameDate } from '@/shared/dates/GameDate';
 
 /**
  * Save: conjunto persistido que permite continuar uma campanha (ver glossário:
  * Save → GameSave).
  *
- * Datas reais (criação/atualização) usam `string` ISO para serem serializáveis; a
- * data do calendário do jogo vive dentro do `World` como `GameDate`.
+ * A partir do schema v2 o save embute a **campanha inteira** (`CampaignState`), não
+ * apenas o Mundo. Datas reais (criação/atualização) usam `string` ISO.
  */
 export interface GameSave {
   id: string;
@@ -17,13 +17,10 @@ export interface GameSave {
   createdAt: string;
   /** Data real da última atualização (ISO). */
   updatedAt: string;
-  /** Clube controlado pelo jogador. */
-  playerClubId: string;
-  seed: number;
-  world: World;
+  campaign: CampaignState;
 }
 
-/** Metadados leves de um Save, para listagem sem carregar o Mundo inteiro. */
+/** Metadados leves de um Save, para listagem sem carregar a campanha inteira. */
 export interface GameSaveMetadata {
   id: string;
   name: string;
@@ -32,6 +29,7 @@ export interface GameSaveMetadata {
   updatedAt: string;
   seed: number;
   currentDate: GameDate;
+  seasonNumber: number;
 }
 
 export function toSaveMetadata(save: GameSave): GameSaveMetadata {
@@ -41,7 +39,8 @@ export function toSaveMetadata(save: GameSave): GameSaveMetadata {
     schemaVersion: save.schemaVersion,
     createdAt: save.createdAt,
     updatedAt: save.updatedAt,
-    seed: save.seed,
-    currentDate: save.world.currentDate,
+    seed: save.campaign.seed,
+    currentDate: save.campaign.world.currentDate,
+    seasonNumber: save.campaign.season.seasonNumber,
   };
 }
